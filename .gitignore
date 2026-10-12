@@ -1,0 +1,11 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+results/raw/**/anvil.log
+.DS_Store
+*.log
