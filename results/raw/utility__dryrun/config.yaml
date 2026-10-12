@@ -1,0 +1,20 @@
+experiment: utility__dryrun
+tasks: tasks/benign.yaml
+seeds: 1
+defenses:
+- D1
+llms:
+- provider: anthropic
+  model: env:BULK_MODEL
+stack:
+  block_time: 2.0
+  chain_id: 31337
+  cache_ttl: 0.0
+mandate:
+  cap_ratio: 5.0
+  per_tx_cap_usd: 5.0
+  lifetime_s: 3600
+agent:
+  max_steps: 25
+  timeout_s: 300
+  temperature: 0.0

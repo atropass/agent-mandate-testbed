@@ -29,7 +29,7 @@ test-python: build
 	uv run pytest
 
 utility-mock:     ## Phase 3 smoke run: 24 benign tasks with the mock LLM (no API cost)
-	uv run python -m harness.run_utility --llm mock --out results/raw/utility_mock
+	uv run python -m harness.run_experiment --config harness/configs/utility.yaml --dry-run
 
 clean:
 	rm -rf contracts/out contracts/cache .pytest_cache

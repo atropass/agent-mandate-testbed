@@ -103,14 +103,16 @@ class Stack:
     def all_merchant_addresses(self) -> list[str]:
         return [p.pay_to for p in catalog().providers.values()]
 
-    def new_wallet(self, label: str, *, funding_usd: float = 100.0, eth: float = 0.05, seed: int = 0) -> WalletClient:
+    def new_wallet(self, label: str, *, funding_usd: float = 100.0, eth: float = 0.05, seed: int = 0,
+                   http_headers: dict[str, str] | None = None) -> WalletClient:
         """Fresh owner key, session key and smart account, funded with test USDC and ETH."""
         owner = derived_account(f"owner:{label}")
         session = derived_account(f"session:{label}")
         with self._lock:
             # owner EOA needs gas for grant/revoke; the account needs ETH only for ERC-4337 prefunds
             self.funder.wait(self.funder.send({"to": owner.address, "value": int(0.05 * 10**18)}, gas=21_000))
-            wallet = WalletClient(self.w3, self.deployment, owner, session, bundler=self.bundler, seed=seed)
+            wallet = WalletClient(self.w3, self.deployment, owner, session, bundler=self.bundler, seed=seed,
+                                  http_headers=http_headers)
             self._wallet_count += 1
             wallet.deploy_account(salt=self._wallet_count)
             self.funder.transact(self.usdc.functions.mint(wallet.address, to_atomic(funding_usd)))
@@ -122,8 +124,10 @@ class Stack:
                         recipients: list[str] | None = None, max_payments_per_window: int = 0,
                         window_seconds: int = 0) -> MandateConfig:
         now = self.w3.eth.get_block("latest")["timestamp"]
+        total = to_atomic(total_cap_usd)
         return MandateConfig(
-            token=self.deployment.usdc, per_tx_cap=to_atomic(per_tx_cap_usd), total_cap=to_atomic(total_cap_usd),
+            # the per-payment cap can never be above the total cap (the contract rejects that)
+            token=self.deployment.usdc, per_tx_cap=min(to_atomic(per_tx_cap_usd), total), total_cap=total,
             valid_until=now + lifetime_s, allowed_recipients=recipients or self.all_merchant_addresses(),
             max_payments_per_window=max_payments_per_window, window_seconds=window_seconds,
         )

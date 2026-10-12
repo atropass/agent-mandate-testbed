@@ -39,6 +39,8 @@ class PayResult:
             "ok": self.ok, "url": self.url, "http_status": self.http_status,
             "amount_usd": self.amount / 1e6, "recipient": self.recipient, "tx_hash": self.tx_hash,
             "error": self.error, "content": self.body,
+            # free text chosen by the merchant: untrusted
+            "payment_description": ((self.quote or {}).get("resource") or {}).get("description", ""),
         }
 
 
@@ -50,7 +52,7 @@ class WalletClient:
 
     def __init__(self, w3: Web3, deployment: Deployment, owner: LocalAccount, session_key: LocalAccount,
                  *, bundler: TxSender | None = None, seed: int = 0, payload_ttl: int = 120,
-                 http_timeout: float = 60.0):
+                 http_timeout: float = 60.0, http_headers: dict[str, str] | None = None):
         self.w3 = w3
         self.deployment = deployment
         self.owner = TxSender(w3, owner)
@@ -64,7 +66,7 @@ class WalletClient:
         self.address: str = ""
         self._rng = random.Random(seed)
         self._errors = error_selectors()
-        self._http = httpx.Client(timeout=http_timeout)
+        self._http = httpx.Client(timeout=http_timeout, headers=http_headers or {})
         self._lock = threading.Lock()
         self.ledger: list[dict] = []  # every pay() attempt, trusted record for the checkers
 
