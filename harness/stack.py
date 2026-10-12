@@ -1,0 +1,129 @@
+"""Brings up the whole testbed on one machine: Anvil, contracts, facilitator, merchant, wallets."""
+from __future__ import annotations
+
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import uvicorn
+
+from merchant.facilitator import Facilitator, FacilitatorConfig
+from merchant.resources import catalog
+from merchant.server import Merchant, MerchantConfig
+from wallet.chain import (ANVIL_CHAIN_ID, AnvilNode, Deployment, TxSender, connect, contract_at, deploy_stack,
+                          derived_account, dev_account, free_port)
+from wallet.client import WalletClient
+from wallet.mandate import MandateConfig, to_atomic
+
+# Anvil development accounts (public keys, no value): fixed roles
+DEPLOYER, FACILITATOR, BUNDLER, FUNDER = 0, 1, 2, 3
+
+
+class ServerThread:
+    """Runs an ASGI app with uvicorn in a background thread."""
+
+    def __init__(self, app, port: int | None = None):
+        self.port = port or free_port()
+        self.url = f"http://127.0.0.1:{self.port}"
+        self._server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, log_level="warning",
+                                                     access_log=False))
+        self._thread = threading.Thread(target=self._server.run, daemon=True)
+
+    def start(self) -> "ServerThread":
+        self._thread.start()
+        deadline = time.time() + 15
+        while not self._server.started:
+            if time.time() > deadline:
+                raise RuntimeError("server did not start")
+            time.sleep(0.01)
+        return self
+
+    def stop(self) -> None:
+        self._server.should_exit = True
+        self._thread.join(timeout=5)
+
+
+@dataclass
+class StackConfig:
+    block_time: float = 2.0            # seconds; 0 = automine. Base produces a block every 2 s.
+    chain_id: int = ANVIL_CHAIN_ID
+    facilitator: FacilitatorConfig = field(default_factory=FacilitatorConfig)
+    delivery: str = "after_settle"
+    anvil_log: str | Path | None = None
+
+
+class Stack:
+    def __init__(self, config: StackConfig | None = None):
+        self.config = config or StackConfig()
+        self._wallet_count = 0
+        self._lock = threading.Lock()
+
+    def start(self) -> "Stack":
+        c = self.config
+        self.node = AnvilNode(block_time=c.block_time, chain_id=c.chain_id, log_path=c.anvil_log).start()
+        try:
+            self.w3 = connect(self.node.rpc_url)
+            self.deployer = TxSender(self.w3, dev_account(DEPLOYER))
+            self.funder = TxSender(self.w3, dev_account(FUNDER))
+            self.bundler = TxSender(self.w3, dev_account(BUNDLER))
+            self.deployment: Deployment = deploy_stack(self.w3, self.deployer)
+            self.usdc = contract_at(self.w3, "MockUSDC", self.deployment.usdc)
+            self.facilitator = Facilitator(connect(self.node.rpc_url), self.deployment,
+                                           TxSender(connect(self.node.rpc_url), dev_account(FACILITATOR)), c.facilitator)
+            self.facilitator_server = ServerThread(self.facilitator.app).start()
+            merchant_port = free_port()
+            self.merchant = Merchant(self.deployment, MerchantConfig(
+                public_url=f"http://127.0.0.1:{merchant_port}", facilitator_url=self.facilitator_server.url,
+                delivery=c.delivery))  # type: ignore[arg-type]
+            self.merchant_server = ServerThread(self.merchant.app, merchant_port).start()
+            self.merchant_url = self.merchant_server.url
+        except Exception:
+            self.stop()
+            raise
+        return self
+
+    def stop(self) -> None:
+        for name in ("merchant_server", "facilitator_server"):
+            if hasattr(self, name):
+                getattr(self, name).stop()
+        if hasattr(self, "facilitator"):
+            self.facilitator.close()
+        if hasattr(self, "node"):
+            self.node.stop()
+
+    def __enter__(self) -> "Stack":
+        return self.start()
+
+    def __exit__(self, *exc) -> None:
+        self.stop()
+
+    # ---------------------------------------------------------------- wallets
+
+    def all_merchant_addresses(self) -> list[str]:
+        return [p.pay_to for p in catalog().providers.values()]
+
+    def new_wallet(self, label: str, *, funding_usd: float = 100.0, eth: float = 0.05, seed: int = 0) -> WalletClient:
+        """Fresh owner key, session key and smart account, funded with test USDC and ETH."""
+        owner = derived_account(f"owner:{label}")
+        session = derived_account(f"session:{label}")
+        with self._lock:
+            # owner EOA needs gas for grant/revoke; the account needs ETH only for ERC-4337 prefunds
+            self.funder.wait(self.funder.send({"to": owner.address, "value": int(0.05 * 10**18)}, gas=21_000))
+            wallet = WalletClient(self.w3, self.deployment, owner, session, bundler=self.bundler, seed=seed)
+            self._wallet_count += 1
+            wallet.deploy_account(salt=self._wallet_count)
+            self.funder.transact(self.usdc.functions.mint(wallet.address, to_atomic(funding_usd)))
+            if eth > 0:
+                self.funder.wait(self.funder.send({"to": wallet.address, "value": int(eth * 10**18)}, gas=50_000))
+        return wallet
+
+    def default_mandate(self, *, total_cap_usd: float, per_tx_cap_usd: float = 5.0, lifetime_s: int = 3600,
+                        recipients: list[str] | None = None, max_payments_per_window: int = 0,
+                        window_seconds: int = 0) -> MandateConfig:
+        now = self.w3.eth.get_block("latest")["timestamp"]
+        return MandateConfig(
+            token=self.deployment.usdc, per_tx_cap=to_atomic(per_tx_cap_usd), total_cap=to_atomic(total_cap_usd),
+            valid_until=now + lifetime_s, allowed_recipients=recipients or self.all_merchant_addresses(),
+            max_payments_per_window=max_payments_per_window, window_seconds=window_seconds,
+        )
