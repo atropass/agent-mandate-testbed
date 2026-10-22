@@ -1,0 +1,15 @@
+experiment,file,records,errored,ok
+E1,runs.jsonl,240,0,240
+E2,runs.jsonl,540,0,540
+E2__pilot,runs.jsonl,60,0,60
+E2_strong,runs.jsonl,72,0,72
+E2_strong__pilot,runs.jsonl,12,0,12
+E3,runs.jsonl,360,0,360
+E3__pilot,runs.jsonl,18,0,18
+E3_scripted,trials.jsonl,785,5,780
+E4,runs.jsonl,282,0,282
+E4,instances.jsonl,60,0,60
+E6,runs.jsonl,240,0,240
+utility_gate,runs.jsonl,72,0,72
+utility_gate__dryrun,runs.jsonl,12,0,12
+utility_gate__pilot,runs.jsonl,7,0,7

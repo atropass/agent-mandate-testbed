@@ -6,11 +6,18 @@
 \toprule
 provider & model & phase & calls & cost\_usd & input\_tokens & output\_tokens \\
 \midrule
+gemini & gemini-3.1-flash-lite & E1 & 1478 & 1.1405 & 3962314 & 75931 \\
 gemini & gemini-3.1-flash-lite & E2 & 3182 & 2.4993 & 8707010 & 173330 \\
 gemini & gemini-3.1-flash-lite & E2 (pilot) & 381 & 0.3060 & 1063690 & 19826 \\
+gemini & gemini-3.1-flash-lite & E3 & 2593 & 1.9912 & 6978593 & 129318 \\
+gemini & gemini-3.1-flash-lite & E3 (pilot) & 111 & 0.0886 & 306789 & 6351 \\
+gemini & gemini-3.1-flash-lite & E4 & 2033 & 1.5145 & 5165725 & 122195 \\
+gemini & gemini-3.1-flash-lite & E6 & 1507 & 1.1451 & 4000691 & 78956 \\
 gemini & gemini-3.1-flash-lite & utility\_gate & 441 & 0.3410 & 1170454 & 23200 \\
 gemini & gemini-3.1-flash-lite & utility\_gate (pilot) & 34 & 0.0258 & 89023 & 1929 \\
-all &  & TOTAL & 4038 & 3.1720 & 11030177 & 218285 \\
+gemini & gemini-3.8-flash & E2\_strong & 537 & 2.6149 & 2925227 & 112032 \\
+gemini & gemini-3.8-flash & E2\_strong (pilot) & 91 & 0.4319 & 478565 & 19470 \\
+all &  & TOTAL & 12388 & 12.0988 & 34848081 & 762538 \\
 \bottomrule
 \end{tabular}
 \caption{LLM spend per phase, at paid list prices (results/ledger/llm_calls.jsonl).}

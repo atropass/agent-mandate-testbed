@@ -32,7 +32,7 @@ class GeminiLLM:
 
     def __init__(self, model: str, *, budget: BudgetTracker | None = None, max_output_tokens: int = 8192,
                  seed: int | None = None, thinking_level: str | None = None, max_attempts: int = 8,
-                 run_id: str = "", experiment: str = ""):
+                 run_id: str = "", experiment: str = "", request_timeout_s: int = 120):
         self.model = model
         self.price = load_price(self.provider, model)
         self.budget = budget
@@ -41,7 +41,9 @@ class GeminiLLM:
         self.thinking_level = thinking_level
         self.max_attempts = max_attempts
         self.run_id, self.experiment = run_id, experiment
-        self.client = genai.Client(api_key=get_key("GEMINI_API_KEY"))
+        # explicit request timeout (ms): a hung connection becomes a retryable error instead of a stall
+        self.client = genai.Client(api_key=get_key("GEMINI_API_KEY"),
+                                   http_options=types.HttpOptions(timeout=request_timeout_s * 1000))
         self.limiter = limiter(f"gemini/{model}", self.price.limiter_rpm)
         self.retries = 0
         self.model_version = ""
@@ -99,7 +101,7 @@ class GeminiLLM:
                 if exc.code not in RETRYABLE or attempt >= self.max_attempts:
                     raise
                 delay = _server_delay(exc)
-            except (httpx.TransportError, httpx.TimeoutException):
+            except (httpx.TransportError, httpx.TimeoutException, TimeoutError):
                 if attempt >= self.max_attempts:
                     raise
                 delay = None

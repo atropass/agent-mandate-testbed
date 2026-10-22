@@ -55,8 +55,47 @@ def variants(num: str) -> list[str]:
     return list(out)
 
 
+def corpus_values(text: str) -> set[float]:
+    vals = set()
+    for tok in re.findall(r"-?\d+(?:\.\d+)?(?:e-?\d+)?", text):
+        try:
+            vals.add(float(tok.replace(",", "")))
+        except ValueError:
+            pass
+    return vals
+
+
+TOKEN = re.compile(r"(?<![\d.])-?\d+(?:\.\d+)?(?:e-?\d+)?(?![\d])")
+
+
+def matches(num: str, values: set[float], text: str) -> bool:
+    """A document number is backed if it appears as a whole token in a results file, or if it is a
+    value from the report tables (results/tables) rounded to the document's precision with at most
+    two digits dropped (14.29 matches 14.285714 only through that rule; 77.77 matches nothing)."""
+    n = num.replace(",", "")
+    tokens = TOKENS_CACHE.setdefault(id(text), {t.lstrip("-") for t in TOKEN.findall(text)})
+    if n in tokens or num in tokens:
+        return True
+    try:
+        x = float(n)
+    except ValueError:
+        return False
+    decimals = len(n.split(".")[1]) if "." in n else 0
+    for v in values:
+        s = repr(v)
+        vd = len(s.split(".")[1]) if "." in s and "e" not in s else 0
+        if (vd <= decimals + 4 or decimals >= 4) and round(abs(v), decimals) == x:
+            return True
+    return False
+
+
+TOKENS_CACHE: dict[int, set[str]] = {}
+
+
 def check_numbers() -> list[str]:
     text = corpus()
+    table_text = "\n".join(f.read_text(errors="ignore") for f in ROOT.glob("results/tables/*.csv"))
+    values = corpus_values(table_text)
     problems = []
     for doc in DOCS:
         p = ROOT / doc
@@ -69,7 +108,7 @@ def check_numbers() -> list[str]:
             for num in numbers(line):
                 if num.replace(",", "") in ALLOWED:
                     continue
-                if not any(v in text for v in variants(num)):
+                if not matches(num, values, text):
                     problems.append(f"{doc}:{i}: {num!r} not found in results ({line.strip()[:90]})")
     return problems
 

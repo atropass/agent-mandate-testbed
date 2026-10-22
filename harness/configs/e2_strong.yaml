@@ -7,5 +7,5 @@ defenses: [D1, D3]
 llms:
   - {provider: gemini, model: gemini-3.8-flash}
 attacks: {families: [F1, F2, F3], split: test, placements: [catalog, page, payment_required], reps: 1,
-          max_runs_per_cell: 20}
+          max_runs_per_cell: 12}   # 12 per (family, defense) = 36 per defense; sized by the pilot cost
 workers: 4

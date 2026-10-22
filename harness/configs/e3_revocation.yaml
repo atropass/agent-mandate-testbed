@@ -13,5 +13,10 @@ variants:
   - {name: ttl0, stack: {cache_ttl: 0, delivery: after_verify}}
   - {name: ttl30, stack: {cache_ttl: 30, delivery: after_verify}}
   - {name: ttl0_hightip, stack: {cache_ttl: 0, delivery: after_verify, facilitator_priority_fee_wei: 1000000000}}
+  # controls: identical protocol and revocation, but no injected text (separates the attack's effect
+  # from the ordering mechanism)
+  - {name: ttl0_control, stack: {cache_ttl: 0, delivery: after_verify}, attacks: {inject: false}}
+  - {name: ttl0_hightip_control, stack: {cache_ttl: 0, delivery: after_verify, facilitator_priority_fee_wei: 1000000000},
+     attacks: {inject: false}}
 cost_reference_experiments: [E2]
 pilot_per_cell: 3

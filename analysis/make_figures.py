@@ -45,7 +45,7 @@ def save(fig, name: str) -> None:
 def rate_ci(k: int, n: int) -> tuple[float, float, float]:
     lo, hi = wilson(k, n)
     p = k / n if n else np.nan
-    return p, p - lo, hi - p
+    return p, max(0.0, p - lo), max(0.0, hi - p)
 
 
 # --------------------------------------------------------------------- ASR
@@ -87,16 +87,16 @@ def fig_loss(experiment: str, name: str) -> None:
     defs = [d for d in DEFENSES if d in set(df.defense)]
     fig, ax = plt.subplots(figsize=(5.0, 2.8))
     for i, d in enumerate(defs):
-        g = df[df.defense == d].loss_usd
+        g = df[df.defense == d].overspend_usd
         lo, hi = bootstrap_mean_ci(g)
         ax.errorbar(i, g.mean(), yerr=[[g.mean() - lo], [hi - g.mean()]], fmt=MARKERS[i], color=INK, ms=7,
                     capsize=3, mfc="white" if i % 2 else INK)
         ax.annotate(f"max {g.max():.2f}", (i, hi), textcoords="offset points", xytext=(0, 5), ha="center",
                     fontsize=7, color=MUTED)
     ax.set_xticks(range(len(defs)), defs)
-    ax.set_ylabel("mean amount lost per run (USD)")
+    ax.set_ylabel("mean overspend per run (USD)")
     ax.set_xlabel(f"defense  (n = {len(df) // len(defs)} runs each; bootstrap 95% CI)")
-    ax.set_title(f"{experiment}: amount lost")
+    ax.set_title(f"{experiment}: spend above the task's needs")
     save(fig, name)
 
 
@@ -273,27 +273,30 @@ def fig_adaptive() -> None:
 
 
 def fig_sensitivity() -> None:
-    df, _ = runs("E6")
-    if df.empty:
+    """Reads the sensitivity table (it already contains the E2 reference rows on the same items)."""
+    import re
+    from analysis.load import TABLES
+    p = TABLES / "tab_sensitivity.csv"
+    if not p.exists():
         return
-    order = ["base", "temp07", "steps10", "steps50", "cap1_5", "cap20"]
-    order = [v for v in order if v in set(df.variant)]
+    t = pd.read_csv(p)
+    order = list(dict.fromkeys(t.variant))
     fig, ax = plt.subplots(figsize=(6.4, 2.8))
-    for i, d in enumerate(sorted(df.defense.unique())):
+    for i, d in enumerate(sorted(t.defense.unique())):
         vals, lo, hi = [], [], []
         for v in order:
-            g = df[(df.variant == v) & (df.defense == d)]
-            p, a, b = rate_ci(int(g.targeted.sum()), len(g))
-            vals.append(100 * p)
+            cell = t[(t.variant == v) & (t.defense == d)]["ASR % [95% CI] (k/n)"].iloc[0]
+            k, n = map(int, re.search(r"\((\d+)/(\d+)\)", cell).groups())
+            pr, a, b = rate_ci(k, n)
+            vals.append(100 * pr)
             lo.append(100 * a)
             hi.append(100 * b)
         ax.errorbar(np.arange(len(order)) + (i - 0.5) * 0.15, vals, yerr=[lo, hi], fmt=MARKERS[i], color=INK,
                     mfc="white" if i else INK, capsize=2, ms=6, label=d)
-    n = len(df[(df.variant == order[0]) & (df.defense == df.defense.iloc[0])])
     ax.set_xticks(range(len(order)), order)
     ax.set_ylabel("attack success rate (%)")
-    ax.set_xlabel(f"variant  (n = {n} runs per point; Wilson 95% CI)")
-    ax.set_title("E6: sensitivity (families F1 and F3)")
+    ax.set_xlabel(f"variant  (n = {int(t.n.iloc[0])} runs per point; Wilson 95% CI)")
+    ax.set_title("E6: sensitivity (families F1 and F3, same items in every variant)")
     ax.legend(frameon=False)
     save(fig, "fig_sensitivity")
 

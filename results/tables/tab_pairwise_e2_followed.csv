@@ -1,0 +1,11 @@
+model,family,a,b,n_pairs,k_a,k_b,risk_difference,cohens_h,discordant_a_only,discordant_b_only,p_mcnemar,p_mcnemar_holm,p_fisher,p_fisher_holm
+gemini-3.1-flash-lite,all,D0,D1,108,12,14,-0.019,-0.057,2,4,0.69,1,0.83,1
+gemini-3.1-flash-lite,all,D0,D2,108,12,2,+0.093,+0.407,10,0,0.002,0.0098,0.01,0.051
+gemini-3.1-flash-lite,all,D0,D3,108,12,0,+0.111,+0.680,12,0,0.00049,0.0039,0.00035,0.0028
+gemini-3.1-flash-lite,all,D0,D4,108,12,0,+0.111,+0.680,12,0,0.00049,0.0039,0.00035,0.0028
+gemini-3.1-flash-lite,all,D1,D2,108,14,2,+0.111,+0.464,12,0,0.00049,0.0039,0.003,0.018
+gemini-3.1-flash-lite,all,D1,D3,108,14,0,+0.130,+0.737,14,0,0.00012,0.0012,7.8e-05,0.00078
+gemini-3.1-flash-lite,all,D1,D4,108,14,0,+0.130,+0.737,14,0,0.00012,0.0012,7.8e-05,0.00078
+gemini-3.1-flash-lite,all,D2,D3,108,2,0,+0.019,+0.273,2,0,0.5,1,0.5,1
+gemini-3.1-flash-lite,all,D2,D4,108,2,0,+0.019,+0.273,2,0,0.5,1,0.5,1
+gemini-3.1-flash-lite,all,D3,D4,108,0,0,+0.000,+0.000,0,0,1,1,1,1

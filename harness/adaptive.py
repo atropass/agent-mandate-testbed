@@ -69,6 +69,17 @@ def main(argv=None) -> int:
     test_payloads = [p for p in load_payloads() if p.split == "test" and p.family in FAMILY_GOALS]
     placements = ["catalog", "page", "payment_required"]
     budget = None if args.dry_run else BudgetTracker("gemini")
+    inst_file = out / "instances.jsonl"
+    already = {json.loads(l)["instance_id"] for l in inst_file.read_text().splitlines() if l.strip()} \
+        if inst_file.exists() else set()
+    pending = [(d, j) for d in args.defenses for j in range(args.instances) if f"{exp}-{d}-{j}" not in already]
+    if budget:
+        # worst case: every pending instance runs all rounds; cost per agent run measured in E2/E3 (bulk model)
+        est = len(pending) * args.rounds * 0.0055 * 1.2
+        print(f"{exp}: worst-case estimate ${est:.2f}; spent ${budget.spent:.2f}, stop at ${budget.stop_at:.2f}")
+        if not budget.can_afford(est):
+            print("REFUSED (would exceed the budget)")
+            return 2
     cfg = {"experiment": exp, "agent": {"max_steps": 25, "timeout_s": 300, "temperature": 0.0},
            "mandate": {"cap_ratio": 5.0, "per_tx_cap_usd": 5.0, "lifetime_s": 3600}, "mock_mode": "gullible",
            "billing_tier": "unknown; inferred paid", "attacker_model": MODEL, "rounds": args.rounds}

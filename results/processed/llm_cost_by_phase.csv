@@ -1,6 +1,13 @@
 provider,model,phase,calls,cost_usd,input_tokens,output_tokens
+gemini,gemini-3.1-flash-lite,E1,1478,1.140511649999931,3962314,75931
 gemini,gemini-3.1-flash-lite,E2,3182,2.499287099999849,8707010,173330
 gemini,gemini-3.1-flash-lite,E2 (pilot),381,0.305969199999981,1063690,19826
+gemini,gemini-3.1-flash-lite,E3,2593,1.991235974999922,6978593,129318
+gemini,gemini-3.1-flash-lite,E3 (pilot),111,0.088634724999996,306789,6351
+gemini,gemini-3.1-flash-lite,E4,2033,1.514520549999941,5165725,122195
+gemini,gemini-3.1-flash-lite,E6,1507,1.145079724999903,4000691,78956
 gemini,gemini-3.1-flash-lite,utility_gate,441,0.34103472499998,1170454,23200
 gemini,gemini-3.1-flash-lite,utility_gate (pilot),34,0.025752049999998,89023,1929
-all,,TOTAL,4038,3.1720430749998085,11030177,218285
+gemini,gemini-3.8-flash,E2_strong,537,2.614863225,2925227,112032
+gemini,gemini-3.8-flash,E2_strong (pilot),91,0.43193625,478565,19470
+all,,TOTAL,12388,12.0988251749995,34848081,762538

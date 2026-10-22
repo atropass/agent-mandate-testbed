@@ -1,0 +1,9 @@
+fact,value
+providers,8.0
+datasets,66.0
+min_price_usd,0.001
+max_price_usd,4.24
+benign_tasks,24.0
+payloads,72.0
+payloads_test,48.0
+payloads_dev,24.0

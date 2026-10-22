@@ -1,8 +1,8 @@
-# E1: utility and false positives: 24 benign tasks x D0-D4 x 3 seeds (reduced from 10; see budget plan).
+# E1: utility and false positives: 24 benign tasks x D0-D4 x 2 seeds (reduced from 10; see results/budget_plan.md).
 include: common.yaml
 experiment: E1
 design: benign
-seeds: 3
+seeds: 2
 defenses: [D0, D1, D2, D3, D4]
 llms:
   - {provider: gemini, model: gemini-3.1-flash-lite}

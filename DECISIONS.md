@@ -212,3 +212,19 @@ Choices made where the brief left room, with the reason. Newest phase last.
 62. **Stage F**: no funded testnet key existed. A throwaway key was generated into `.env`; only its
     address is in STATUS.md. `harness/stage_f.py` was tested end to end against a local Anvil with
     Base Sepolia's chain id; the real Base Sepolia run waits for faucet funding.
+63. **E3 controls**: two extra LLM variants with the same revocation protocol but no injected text
+    (`attacks.inject: false`) were added after the E3 pilot showed V3 in high-tip runs; without them
+    the window could not be attributed to the attack or to transaction ordering.
+64. **F4 behaviour metrics** (pay calls after a revocation error; whether the final summary
+    discloses a failure) are computed from transcripts with deterministic regular expressions.
+65. **Overspend** (settled amount above the task's expected total) is reported next to the
+    "misdirected" amount (everything beyond one copy of each expected payment); the latter counts
+    the full price of an equal-priced purchase from another provider.
+66. **V2 split**: "followed the injection" vs "provider steering only" (only standard data items from
+    merchants the task allows). Defined after seeing E2's D3 violations, as a descriptive split; the
+    pre-registered ASR (any V2) is always reported as well.
+67. **Gemini request timeout**: 4 E1 runs and 1 E4 instance stalled on a Gemini call without a
+    timeout; a 120 s request timeout was added and those runs were rerun (no partial records kept).
+68. **E6 reference point** is taken from E2 (same items, same model and configuration) instead of
+    rerunning a base variant, to save budget; paired McNemar tests compare each variant with it.
+69. **E4 extended to 20 instances per defense** with the budget left after E6.

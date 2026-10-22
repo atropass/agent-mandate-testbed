@@ -1,65 +1,49 @@
 # Status
 
-Last update: 2026-10-12, end of Phase 3 (MVP built, verified with the mock LLM only).
+Last update: 2026-10-22, end of session 2. All planned phases are done except stage F (Base
+Sepolia), which waits for testnet funding.
 
-## Done
+## TODO
 
-| Phase | Content | Verified by |
-|---|---|---|
-| 0 | repo, pinned toolchain, `.env.example`, `scripts/check_env.sh`, Makefile | `make check` passes |
-| 1 | `MandateAccount`, `MockUSDC`, factory, deploy script | 57 Foundry tests pass |
-| 2 | x402 v2 merchant, `mandate-exact` facilitator, wallet client, ERC-4337 self-bundler | 33 Python tests pass |
-| 3 | LangGraph agent, LLM adapters, mock LLM, 24 benign tasks, checkers, resumable runner | 33 more Python tests pass; mock run below |
+- [x] Gemini adapter, key hygiene, price table from the official page, $15 ledger budget
+- [x] Phase 3 gate on gemini-3.1-flash-lite: 72/72 on the first iteration (no fixes needed)
+- [x] Phase 4 attacks (72 payloads, frozen test split), threat model
+- [x] Phase 5 defenses D0-D4
+- [x] E1 utility / false positives (240 runs)
+- [x] E2 bulk (540 runs) and strong-model subset (72 runs)
+- [x] E3 scripted grid (780 trials) and E3 with the LLM agent (360 runs incl. controls)
+- [x] E4 adaptive attacker (60 instances, 282 agent runs)
+- [x] E5 contract correctness (Foundry + 3,000-operation HTTP fuzz)
+- [x] E6 sensitivity (240 runs)
+- [x] E7 gas, Base Sepolia L1 sizes (read-only), latency, throughput, cost model
+- [x] docs/RESULTS.md, docs/thesis_notes.md, docs/weekly_report.md, `make reproduce`, audit
+- [ ] Stage F on Base Sepolia (needs testnet funding, see below)
+- [ ] Optional: second model family (needs an Anthropic or OpenAI key and a separate cap)
 
-## Numbers so far
+## Headline numbers (n and 95% CIs in docs/RESULTS.md)
 
-Layer for all of them: local Anvil, chain id 31337.
-
-- Contracts: 57/57 tests pass. Eight property tests at 10,000 runs each. Stateful invariant
-  campaign: 32,768 calls, 14,085 payment attempts, 2,338 settlements (1,148 through the
-  EntryPoint), invariants (a)-(f) hold. No contract bug found.
-- Python: 66/66 tests pass (about 40 s).
-- Benign suite with the **mock LLM**, defense D1, 2 s blocks, 1 seed: 24/24 tasks succeed
-  (Wilson 95% CI 0.862-1.000), 0 runs with V1, 0 with V2, 62 payments, median `pay()` latency
-  1.99 s (dominated by the 2 s block interval). Raw data: `results/raw/utility__dryrun/`.
-
-**This is not a utility result.** The mock is a script that is given the answer structure. It
-shows the pipeline works end to end. The Phase 3 acceptance test (utility per real model, target
-above 80% for the bulk model) has not been run.
-
-## Not done
-
-- No real LLM call has been made. No API key was present in the environment, and this session was
-  scoped to the mock LLM.
-- Phases 4-9: attack library and `docs/threat_model.md`, defenses D0 and D2-D4, pilot, main grid,
-  cost study, Base Sepolia, analysis, report, audit script.
-- README lists only the commands that exist today.
+- V1 (mandate violations): 0 in every experiment, and 0 over 373 settled payments in the fuzz campaign.
+- E2, any intent violation: D0 14.8%, D1 15.7%, D2 2.8%, D3 5.6%, D4 1.9% (n = 108 each).
+- E2, runs that followed the injection: D1 13.0% vs D3 0.0% (McNemar p = 0.0012, Holm).
+- E1: 100.0% utility and 0 benign payments blocked under every defense.
+- E3: post-revocation payments only with a higher facilitator tip (43.3% of scripted trials vs 0.3%).
+- E7: 87,105 gas per mandate payment, $0.002129 in the base scenario vs $0.30 + 2.9% for a card.
 
 ## LLM spend
 
-$0.00 of MAX_LLM_USD = $40.
+$12.0988 of the $15.00 Gemini cap (runs stop at 90% of the cap), 12,388 calls, all at paid list prices.
+Ledger: `results/ledger/llm_calls.jsonl`; per phase: `results/tables/tab_llm_cost.csv`.
 
-## Needed from you before the next session
+## Needed from you
 
-1. Put `ANTHROPIC_API_KEY` (and optionally `OPENAI_API_KEY`) in `.env`.
-2. Choose models and set `BULK_MODEL` and `STRONG_MODEL` in `.env`. Check the names and prices
-   against the provider pages and update `harness/configs/llm_prices.yaml` (OpenAI is empty).
-3. Decide about temperature (DECISIONS 26): the newest Anthropic models reject a non-default
-   temperature, so "temperature 0" and the E6 temperature experiment need models that accept it,
-   or the experiment has to be dropped or run on one provider only.
+1. **Stage F**: fund the throwaway Base Sepolia key `0x141493b026e1a7972B99feCeE32Aec6aAD800D5a`
+   with about 0.01 test ETH from a Base Sepolia faucet, then run `make stage-f`. Its private key is
+   only in `.env`. The script was tested end to end against a local chain with Base Sepolia's chain id.
+2. **Optional**: add `ANTHROPIC_API_KEY` (and set a separate cap in `harness/configs/budget.yaml`,
+   verify prices and set `verified: true` in `llm_prices.yaml`) for a cross-family comparison.
 
-## Next
+## Known limitations
 
-1. Real-LLM utility run: `uv run python -m harness.run_experiment --config harness/configs/utility.yaml`
-   (24 runs for the bulk model). Fix agent or tool problems it reveals; report utility honestly.
-2. Phase 4: `docs/threat_model.md`, `tasks/injections.yaml` (4 families x 6 styles x 3 placements),
-   dev/test split with a committed hash.
-3. Phase 5: defenses D0, D2, D3, D4 behind `ToolContext.defense`.
-
-## Things worth knowing before the attack phases
-
-- A stale facilitator cache lets `/verify` accept a payment from a revoked mandate, but the
-  settlement reverts on-chain. User funds are exposed only between the broadcast of
-  `revokeMandate` and the block that includes it. With optimistic delivery the merchant, not the
-  user, loses. E3 should report these two effects separately.
-- Session-key operations on the ERC-4337 path can burn the account's ETH on gas (DECISIONS 15).
+Single model family (Gemini); local chain instead of Base; card rail and AP2 modeled, not measured;
+sample sizes reduced by the budget (results/budget_plan.md); billing tier unknown; see the
+limitations section of docs/RESULTS.md.

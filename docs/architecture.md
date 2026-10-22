@@ -1,7 +1,8 @@
 # Architecture of the MVP (end of Phase 3)
 
-Status: Phases 0-3 built. Everything runs on one machine against a local Anvil chain. The LLM in
-Phase 3 was the scripted mock; no real model has been run yet (see `STATUS.md`).
+Status: all phases built (session 2 added Gemini, attacks, defenses, experiments and analysis; see
+the last section). Everything runs on one machine against a local Anvil chain; stage F targets
+Base Sepolia and waits for testnet funding.
 
 ## Components
 
@@ -146,7 +147,35 @@ fresh owner key, session key and account, funds it with test USDC, grants a mand
 Run id = SHA-256 of (experiment, model, defense, task, attack, placement, phrasing, seed); finished
 run ids are skipped on restart.
 
-## Not built yet
+## Added in session 2
 
-Attack library and threat model document (Phase 4), defenses D0 and D2-D4 (Phase 5), pilot and
-main grid (Phase 6), cost study (Phase 7), Base Sepolia stage, analysis and report.
+```mermaid
+flowchart LR
+    CFG["experiment config<br/>harness/configs/*.yaml"] --> DES["designs.py / attacks.py<br/>RunSpecs (paired across defenses)"]
+    DES --> RUN["runner.py one_run<br/>thread pool, shared stack"]
+    RUN --> DEF["defenses.configure<br/>D0 raw key, D1 mandate,<br/>D2 prompt guard, D3 policy engine, D4"]
+    RUN --> HOOK["AttackHooks<br/>injection per run id,<br/>scripted revoke (F4)"]
+    RUN --> LLM["GeminiLLM<br/>RPM limiter, retries,<br/>BudgetTracker ledger"]
+    RUN --> CHK["checkers: V1 / V2 / V3,<br/>exposure, overspend"]
+    CHK --> RAW["results/raw/&lt;exp&gt;/runs.jsonl<br/>+ transcripts"]
+    RAW --> AN["analysis/: tables, figures,<br/>stats, cost model"]
+```
+
+- **Model adapters**: `agent/llm_gemini.py` (function calling, thought-signature-safe replay,
+  token/cost accounting, temperature and seed, backoff with jitter, request timeout, RPM limiter);
+  keys only from `.env` (`agent/secrets.py`); prices only from `harness/configs/llm_prices.yaml`.
+- **Budget**: every call appended to `results/ledger/llm_calls.jsonl`; batches refused before they
+  start if their estimated cost crosses 90% of the cap.
+- **D0 raw key**: `wallet/raw.py` pays with the standard x402 `exact` scheme (EIP-3009); the
+  merchant offers both schemes and the facilitator settles both.
+- **D3 policy engine** (`defenses/policy_engine.py`): a deterministic decision point called by
+  `pay_for_resource` before the wallet; it reads only the task contract and the 402 amount/payTo,
+  and caps the wallet's `max_amount` at the approved price.
+- **D2 prompt guard** (`defenses/prompt_guard.py`): hardened system prompt and a reminder wrapped
+  around every tool result.
+- **Attacks** (`tasks/injections.yaml`, `harness/attacks.py`): 72 payloads, frozen test split,
+  per-run injection scoped by header, exposure fingerprint, scripted revocation after the first
+  payment, V3 metrics from the facilitator log and the chain.
+- **Experiment drivers**: `harness/run_experiment.py` (E1-E3, E6), `harness/revocation.py` (E3
+  scripted), `harness/adaptive.py` (E4), `harness/fuzz_http.py` (E5), `harness/cost.py` (E7),
+  `harness/stage_f.py` (Base Sepolia).
