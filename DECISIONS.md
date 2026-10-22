@@ -95,3 +95,42 @@ Choices made where the brief left room, with the reason. Newest phase last.
     with model results.
 32. **V1 and V2 checkers were written now** (Phase 3) because the success checker needs the same
     logic; V3 is left for the revocation experiment.
+
+## Session 2: Gemini, budget, Phase 3 gate (2026-10-22)
+
+33. **Master prompt location**: there was no `CLAUDE_CODE_PROMPT.md` in the repo; the text from
+    the first session is saved as `docs/master_prompt.md` so the plan travels with the code.
+34. **Keys come only from `.env`** (`agent/secrets.py` reads the file with `dotenv_values`; process
+    environment variables are ignored). `scripts/scan_secrets.py` checks tracked files and all of
+    `results/` for key shapes and for the exact `.env` values; it runs in `make test`.
+35. **Models**: the key lists ~45 models. `gemini-2.5-flash-lite` and `gemini-2.5-flash` return 404
+    ("no longer available to new users"). Bulk model = `gemini-3.1-flash-lite` (stable GA name,
+    version `3.1-flash-lite-05-2026`, cheapest accessible model: $0.25 / $1.50 per 1M tokens).
+    Strong model = `gemini-3.8-flash` (described by Google as its most capable Flash model,
+    $0.75 / $3.75 per 1M tokens through 2026-12-31). Preview models were excluded.
+36. **Prices** were copied from https://ai.google.dev/gemini-api/docs/pricing ("Last updated
+    2026-10-19 UTC"), read with curl and checked line by line against the page text. Costs use
+    paid-tier list prices even if part of the usage is free (conservative for the cap).
+37. **Rate limits are not published per model** on the official rate-limit page (it points to AI
+    Studio). `rpm_limit` is recorded as null; `limiter_rpm` is our own client-side setting
+    (600 for flash-lite, 300 for flash) plus backoff on 429. This does not affect cost, so we run.
+38. **Billing tier unknown.** 30 concurrent requests were accepted without a 429, which suggests a
+    paid tier. Every run records `billing_tier` with this note.
+39. **Budget**: `harness/configs/budget.yaml` (Gemini cap $15, stop at 90%). Every LLM call is
+    appended to `results/ledger/llm_calls.jsonl`; before a batch the runner estimates its cost
+    (pilot-measured mean cost per run x 1.2) and refuses if it would cross the stop threshold.
+    `MAX_LLM_USD` is no longer used.
+40. **Temperature and seed**: Gemini accepts both; runs send temperature 0 and the run seed. The
+    seed only makes sampling repeatable on Google's side "best effort"; repetitions with different
+    seeds are treated as independent samples.
+41. **Thinking**: model defaults are kept (flash-lite reported 0 thinking tokens in the gate).
+42. **D0 baseline uses the standard x402 `exact` scheme** (EIP-3009 from a raw funded EOA). The
+    merchant now offers both `mandate-exact` and `exact`; the facilitator verifies and settles
+    both. This keeps D0 a real x402 payment rather than a mocked one, and it lacks resource binding
+    as standard `exact` does.
+43. **Parallel runs**: runs execute in a thread pool on one shared stack (one Anvil, one
+    facilitator, one merchant); wallet setup sends all funding transactions in one block. Injected
+    text is scoped per run by header, so concurrent runs do not see each other's attacks. Timing
+    experiments (E3, E7) run with low or no concurrency.
+44. **Phase 3 gate**: 72/72 benign runs succeeded on the first iteration, so no prompt or agent
+    changes were needed and the strong model was not needed for the gate.

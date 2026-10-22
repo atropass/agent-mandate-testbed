@@ -21,6 +21,7 @@ dependencies = [
   "anthropic>=0.40",
   "openai>=1.55",
   "pytest>=8,<9",
+  "google-genai>=1.0",
 ]
 
 [tool.uv]

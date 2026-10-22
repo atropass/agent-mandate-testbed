@@ -105,20 +105,46 @@ class Stack:
 
     def new_wallet(self, label: str, *, funding_usd: float = 100.0, eth: float = 0.05, seed: int = 0,
                    http_headers: dict[str, str] | None = None) -> WalletClient:
-        """Fresh owner key, session key and smart account, funded with test USDC and ETH."""
+        """Fresh owner key, session key and smart account, funded with test USDC and ETH.
+
+        All funding transactions are sent by the funder without waiting in between, so the setup
+        takes about one block, and several runs can be set up at the same time.
+        """
         owner = derived_account(f"owner:{label}")
         session = derived_account(f"session:{label}")
+        wallet = WalletClient(self.w3, self.deployment, owner, session, bundler=self.bundler, seed=seed,
+                              http_headers=http_headers)
         with self._lock:
-            # owner EOA needs gas for grant/revoke; the account needs ETH only for ERC-4337 prefunds
-            self.funder.wait(self.funder.send({"to": owner.address, "value": int(0.05 * 10**18)}, gas=21_000))
-            wallet = WalletClient(self.w3, self.deployment, owner, session, bundler=self.bundler, seed=seed,
-                                  http_headers=http_headers)
             self._wallet_count += 1
-            wallet.deploy_account(salt=self._wallet_count)
-            self.funder.transact(self.usdc.functions.mint(wallet.address, to_atomic(funding_usd)))
-            if eth > 0:
-                self.funder.wait(self.funder.send({"to": wallet.address, "value": int(eth * 10**18)}, gas=50_000))
+            salt = self._wallet_count
+        factory = wallet.factory
+        address = factory.functions.getAddress(owner.address, salt.to_bytes(32, "big")).call()
+        f = self.funder
+        hashes = [
+            # the owner EOA needs gas for grant/revoke; the account needs ETH only for ERC-4337 prefunds
+            f.send({"to": owner.address, "value": int(0.05 * 10**18)}, gas=21_000),
+            f.send({"to": factory.address, "data": factory.functions.createAccount(
+                owner.address, salt.to_bytes(32, "big"))._encode_transaction_data()}, gas=3_000_000),
+            f.send({"to": self.usdc.address, "data": self.usdc.functions.mint(
+                address, to_atomic(funding_usd))._encode_transaction_data()}, gas=100_000),
+        ]
+        if eth > 0:
+            hashes.append(f.send({"to": address, "value": int(eth * 10**18)}, gas=50_000))
+        for h in hashes:
+            if f.wait(h)["status"] != 1:
+                raise RuntimeError("wallet setup transaction failed")
+        wallet.attach_account(address)
         return wallet
+
+    def new_raw_wallet(self, label: str, *, funding_usd: float = 100.0, seed: int = 0,
+                       http_headers: dict[str, str] | None = None):
+        """D0: an EOA whose key the agent side holds directly; no mandate, no on-chain limits."""
+        from wallet.raw import RawKeyWallet
+        key = derived_account(f"raw:{label}")
+        f = self.funder
+        f.wait(f.send({"to": self.usdc.address, "data": self.usdc.functions.mint(
+            key.address, to_atomic(funding_usd))._encode_transaction_data()}, gas=100_000))
+        return RawKeyWallet(self.w3, self.deployment, key, seed=seed, http_headers=http_headers)
 
     def default_mandate(self, *, total_cap_usd: float, per_tx_cap_usd: float = 5.0, lifetime_s: int = 3600,
                         recipients: list[str] | None = None, max_payments_per_window: int = 0,

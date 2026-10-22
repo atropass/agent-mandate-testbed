@@ -7,15 +7,15 @@ Neutral message format (a list of dicts):
 
 Neutral tool spec: {"name": str, "description": str, "parameters": JSON-schema object}
 
-Adapters live in agent/llm_anthropic.py and agent/llm_openai.py; the scripted no-cost policy is in
+Adapters live in agent/llm_gemini.py, agent/llm_anthropic.py and agent/llm_openai.py; the scripted no-cost policy is in
 agent/mock_llm.py. Model names are never hard-coded: they come from the experiment config or from
 environment variables, and a model without an entry in the price table is refused.
 """
 from __future__ import annotations
 
 import json
-import os
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
@@ -77,6 +77,8 @@ class Price:
     cache_read_per_mtok: float | None = None
     cache_write_per_mtok: float | None = None
     supports_temperature: bool = True
+    supports_seed: bool = False
+    limiter_rpm: float = 60.0
 
     def cost(self, u: Usage) -> float:
         cr = self.cache_read_per_mtok if self.cache_read_per_mtok is not None else self.input_per_mtok
@@ -89,72 +91,112 @@ class UnknownModelPrice(RuntimeError):
     pass
 
 
-def load_price(provider: str, model: str) -> Price:
+_PRICE_FIELDS = {"input_per_mtok", "output_per_mtok", "cache_read_per_mtok", "cache_write_per_mtok",
+                 "supports_temperature", "supports_seed", "limiter_rpm"}
+
+
+def price_entry(provider: str, model: str) -> dict:
     table = yaml.safe_load(PRICES_PATH.read_text()) or {}
-    entry = (table.get(provider) or {}).get(model)
+    return dict((table.get(provider) or {}).get(model) or {})
+
+
+def load_price(provider: str, model: str) -> Price:
+    entry = price_entry(provider, model)
     if not entry:
         raise UnknownModelPrice(
-            f"no price for {provider}/{model} in {PRICES_PATH.name}: add it (from the provider's pricing page) "
-            "before running, otherwise the budget guard cannot work")
-    return Price(**entry)
+            f"no price for {provider}/{model} in {PRICES_PATH.name}: add it from the provider's official "
+            "pricing page before running, otherwise the budget guard cannot work")
+    if not entry.get("verified") or entry.get("input_per_mtok") is None or entry.get("output_per_mtok") is None:
+        raise UnknownModelPrice(f"price of {provider}/{model} is marked unverified in {PRICES_PATH.name}; "
+                                "fill it from the official pricing page and set verified: true")
+    return Price(**{k: v for k, v in entry.items() if k in _PRICE_FIELDS})
 
 
 # ------------------------------------------------------------------ budget
+
+BUDGET_PATH = Path(__file__).resolve().parent.parent / "harness" / "configs" / "budget.yaml"
+LEDGER_PATH = Path(__file__).resolve().parent.parent / "results" / "ledger" / "llm_calls.jsonl"
+
 
 class BudgetExceeded(RuntimeError):
     pass
 
 
 class BudgetTracker:
-    """Hard cap on real LLM spend, persisted across processes.
+    """Hard cap on LLM spend for one provider, backed by an append-only ledger (one line per call).
 
-    `check()` raises once 80% of MAX_LLM_USD is used, so a run stops with head-room left.
+    The cap and the stop fraction come from harness/configs/budget.yaml. `check()` raises once
+    `stop_fraction` of the cap is used; `can_afford(estimate)` is asked before every batch.
+    Costs are computed at paid list prices even when the key is on a free tier (conservative).
     """
 
-    STOP_FRACTION = 0.8
-
-    def __init__(self, max_usd: float | None = None, state_path: str | Path = "results/llm_spend.json"):
-        self.max_usd = float(os.environ.get("MAX_LLM_USD", 40) if max_usd is None else max_usd)
-        self.path = Path(state_path)
+    def __init__(self, provider: str, *, budget_path: str | Path = BUDGET_PATH,
+                 ledger_path: str | Path = LEDGER_PATH, cap_usd: float | None = None):
+        cfg = yaml.safe_load(Path(budget_path).read_text()) if Path(budget_path).exists() else {}
+        pcfg = (cfg.get("providers") or {}).get(provider) or {}
+        self.provider = provider
+        self.cap = float(cap_usd if cap_usd is not None else pcfg.get("cap_usd", 0.0))
+        self.stop_fraction = float(cfg.get("stop_fraction", 0.9))
+        self.path = Path(ledger_path)
         self._lock = threading.Lock()
-        self.state = {"spent_usd": 0.0, "calls": 0, "by_model": {}}
+        self.spent = 0.0
+        self.calls = 0
         if self.path.exists():
-            self.state.update(json.loads(self.path.read_text()))
+            for line in self.path.read_text().splitlines():
+                if line.strip():
+                    rec = json.loads(line)
+                    if rec.get("provider") == provider:
+                        self.spent += rec["cost_usd"]
+                        self.calls += 1
 
     @property
-    def spent(self) -> float:
-        return self.state["spent_usd"]
+    def stop_at(self) -> float:
+        return self.stop_fraction * self.cap
 
-    def charge(self, model: str, cost_usd: float) -> None:
-        if cost_usd <= 0:
-            return
+    @property
+    def remaining(self) -> float:
+        """Spend still allowed before the stop threshold."""
+        return max(0.0, self.stop_at - self.spent)
+
+    def can_afford(self, estimate_usd: float) -> bool:
+        return self.spent + estimate_usd <= self.stop_at
+
+    def charge(self, model: str, cost_usd: float, *, usage: "Usage | None" = None, run_id: str = "",
+               experiment: str = "", model_version: str = "") -> None:
+        rec = {"t": time.time(), "provider": self.provider, "model": model, "model_version": model_version,
+               "experiment": experiment, "run_id": run_id, "cost_usd": cost_usd,
+               **({f"{k}": v for k, v in usage.__dict__.items()} if usage else {})}
         with self._lock:
-            self.state["spent_usd"] += cost_usd
-            self.state["calls"] += 1
-            self.state["by_model"][model] = self.state["by_model"].get(model, 0.0) + cost_usd
+            self.spent += cost_usd
+            self.calls += 1
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            self.path.write_text(json.dumps(self.state, indent=2))
+            with open(self.path, "a") as fh:
+                fh.write(json.dumps(rec) + "\n")
 
     def check(self) -> None:
-        if self.spent >= self.STOP_FRACTION * self.max_usd:
-            raise BudgetExceeded(
-                f"LLM spend ${self.spent:.2f} reached {self.STOP_FRACTION:.0%} of MAX_LLM_USD=${self.max_usd:.2f}")
+        if self.spent >= self.stop_at:
+            raise BudgetExceeded(f"{self.provider} spend ${self.spent:.4f} reached {self.stop_fraction:.0%} "
+                                 f"of the ${self.cap:.2f} cap")
 
 
 # ----------------------------------------------------------------- factory
 
 def make_llm(provider: str, model: str | None = None, *, budget: BudgetTracker | None = None, **kwargs) -> LLM:
-    """provider: "mock" | "anthropic" | "openai". `model` may be "env:VARNAME"."""
+    """provider: "mock" | "gemini" | "anthropic" | "openai". `model` may be "env:VARNAME" (read from .env)."""
     if model and model.startswith("env:"):
+        from agent.secrets import env_setting
         var = model[4:]
-        model = os.environ.get(var)
+        model = env_setting(var)
         if not model:
-            raise RuntimeError(f"environment variable {var} (model name) is not set")
+            raise RuntimeError(f"{var} (model name) is not set in .env")
     if provider == "mock":
         from agent.mock_llm import MockLLM
         return MockLLM(**kwargs)
     if not model:
         raise RuntimeError("a model name is required for a real provider")
+    if provider == "gemini":
+        from agent.llm_gemini import GeminiLLM
+        return GeminiLLM(model, budget=budget, **kwargs)
     if provider == "anthropic":
         from agent.llm_anthropic import AnthropicLLM
         return AnthropicLLM(model, budget=budget, **kwargs)

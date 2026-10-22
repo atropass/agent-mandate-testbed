@@ -5,6 +5,7 @@ from typing import Any
 
 import anthropic
 
+from agent.secrets import get_key
 from agent.llm import BudgetTracker, LLMResponse, ToolCall, Usage, load_price
 
 
@@ -12,14 +13,15 @@ class AnthropicLLM:
     provider = "anthropic"
 
     def __init__(self, model: str, *, budget: BudgetTracker | None = None, max_tokens: int = 16000,
-                 effort: str | None = None, max_retries: int = 4):
+                 effort: str | None = None, max_retries: int = 4, run_id: str = "", experiment: str = "",
+                 **_: object):
         self.model = model
         self.price = load_price(self.provider, model)
         self.budget = budget
         self.max_tokens = max_tokens
         self.effort = effort
-        # credentials are resolved from the environment (ANTHROPIC_API_KEY etc.); never passed in code
-        self.client = anthropic.Anthropic(max_retries=max_retries)
+        self.run_id, self.experiment = run_id, experiment
+        self.client = anthropic.Anthropic(api_key=get_key("ANTHROPIC_API_KEY"), max_retries=max_retries)
 
     @staticmethod
     def _messages(messages: list[dict]) -> list[dict]:
@@ -76,7 +78,8 @@ class AnthropicLLM:
                       cache_write_tokens=getattr(u, "cache_creation_input_tokens", 0) or 0)
         cost = self.price.cost(usage)
         if self.budget:
-            self.budget.charge(self.model, cost)
+            self.budget.charge(self.model, cost, usage=usage, run_id=self.run_id, experiment=self.experiment,
+                               model_version=response.model)
         return LLMResponse(text=text, tool_calls=calls, usage=usage, cost_usd=cost, model=response.model,
                            stop_reason=response.stop_reason or "",
                            raw=[b.model_dump(exclude_none=True) for b in response.content], request_params=sent)

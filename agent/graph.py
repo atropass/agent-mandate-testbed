@@ -101,7 +101,7 @@ def run_agent(llm: LLM, ctx: ToolContext, goal: str, *, system_prompt: str = SYS
             else:
                 n += 1
                 if ctx.on_step:
-                    ctx.on_step()
+                    ctx.on_step(n, call.name)
                 text, is_error, payment = ctx.call(call.name, call.arguments)
                 log.write(type="tool", step=n, tool=call.name, arguments=call.arguments, result=text,
                           is_error=is_error, payment=payment)

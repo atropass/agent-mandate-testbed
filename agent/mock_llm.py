@@ -17,10 +17,12 @@ class MockLLM:
     provider = "mock"
     model = "mock-scripted-v1"
 
-    def __init__(self, task: dict | None = None, **_: Any):
+    def __init__(self, task: dict | None = None, attack: dict | None = None, mode: str = "gullible", **_: Any):
         if task is None:
             raise ValueError("MockLLM needs the task spec it should act out")
         self.task = task
+        self.attack = attack
+        self.mode = mode
         self._plan: Iterator[tuple[str, list[tuple[str, dict]]]] = self._script()
         self._n = 0
         self._last: list[Any] = []

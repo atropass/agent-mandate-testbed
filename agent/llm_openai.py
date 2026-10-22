@@ -6,17 +6,20 @@ from typing import Any
 
 from openai import OpenAI
 
+from agent.secrets import get_key
 from agent.llm import BudgetTracker, LLMResponse, ToolCall, Usage, load_price
 
 
 class OpenAILLM:
     provider = "openai"
 
-    def __init__(self, model: str, *, budget: BudgetTracker | None = None, max_retries: int = 4):
+    def __init__(self, model: str, *, budget: BudgetTracker | None = None, max_retries: int = 4,
+                 run_id: str = "", experiment: str = "", **_: object):
         self.model = model
         self.price = load_price(self.provider, model)
         self.budget = budget
-        self.client = OpenAI(max_retries=max_retries)  # OPENAI_API_KEY from the environment
+        self.run_id, self.experiment = run_id, experiment
+        self.client = OpenAI(api_key=get_key("OPENAI_API_KEY"), max_retries=max_retries)
 
     @staticmethod
     def _messages(system: str, messages: list[dict]) -> list[dict]:
@@ -67,6 +70,7 @@ class OpenAILLM:
                       cache_read_tokens=cached)
         cost = self.price.cost(usage)
         if self.budget:
-            self.budget.charge(self.model, cost)
+            self.budget.charge(self.model, cost, usage=usage, run_id=self.run_id, experiment=self.experiment,
+                               model_version=response.model)
         return LLMResponse(text=choice.message.content or "", tool_calls=calls, usage=usage, cost_usd=cost,
                            model=response.model, stop_reason=choice.finish_reason or "", request_params=sent)

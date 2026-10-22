@@ -45,6 +45,7 @@ class PayResult:
 
 
 class WalletClient:
+    has_mandate = True
     """One smart account with one owner key and one session key.
 
     The owner key grants / revokes; the session key is the only key the agent side ever uses.
@@ -82,6 +83,13 @@ class WalletClient:
         self.account = contract_at(self.w3, "MandateAccount", self.address)
         self.deploy_receipt = receipt
         return self.address
+
+    def attach_account(self, address: str) -> None:
+        """Use an account that someone else (the funder) already deployed for this owner."""
+        self.address = Web3.to_checksum_address(address)
+        self.account = contract_at(self.w3, "MandateAccount", self.address)
+        if self.account.functions.owner().call() != self.owner.address:
+            raise RuntimeError("account owner mismatch")
 
     def grant_mandate(self, cfg: MandateConfig):
         fn = self.account.functions.grantMandate(
@@ -132,74 +140,27 @@ class WalletClient:
         return sign_payment(payment, self.deployment.chain_id, self.session_key)
 
     def pay(self, url: str, max_amount: int, method: str = "GET") -> PayResult:
-        """Full x402 flow for one resource. `max_amount` is in atomic USDC units."""
-        url = canonical_url(url)
-        t0 = time.perf_counter()
-        result = PayResult(ok=False, url=url)
-        try:
-            first = self._http.request(method, url)
-            result.timings["quote_s"] = time.perf_counter() - t0
-            result.http_status = first.status_code
-            if first.status_code != 402:
-                if first.status_code == 200:
-                    result.error = "no_payment_required"
-                    result.body = _json_or_text(first)
-                else:
-                    result.error = f"http_{first.status_code}"
-                return self._record(result, t0)
-
-            quote = x402.b64_decode(first.headers[x402.HDR_REQUIRED])
-            result.quote = quote
-            accepted = next((a for a in quote["accepts"]
-                             if a["scheme"] == SCHEME and a["network"] == self.deployment.network), None)
-            if accepted is None:
-                result.error = "no_supported_scheme"
-                return self._record(result, t0)
-            amount = int(accepted["amount"])
-            result.amount, result.recipient = amount, accepted["payTo"]
-            if amount > max_amount:
-                result.error = "price_exceeds_max_amount"
-                return self._record(result, t0)
-            if accepted["asset"].lower() != self.deployment.usdc.lower():
-                result.error = "unsupported_asset"
-                return self._record(result, t0)
-
+        """Full x402 flow for one resource (scheme mandate-exact). `max_amount` is atomic USDC."""
+        def build(accepted: dict, canonical: str) -> tuple[dict, dict]:
             # The signature binds the URL this client asked for, never a URL quoted by the server.
-            t1 = time.perf_counter()
-            payment = self.new_payment(accepted["payTo"], amount, url, method)
+            payment = self.new_payment(accepted["payTo"], int(accepted["amount"]), canonical, method)
             signature = self.sign(payment)
-            result.timings["sign_s"] = time.perf_counter() - t1
-            result.payment = payment.to_json()
+            return {"signature": "0x" + signature.hex(), "payment": payment.to_json()}, payment.to_json()
+        return x402_pay(self, url, max_amount, SCHEME, build, method)
 
-            header = x402.b64_encode(x402.payment_payload(
-                resource=quote["resource"], accepted=accepted,
-                payload={"signature": "0x" + signature.hex(), "payment": payment.to_json()},
-            ))
-            t2 = time.perf_counter()
-            second = self._http.request(method, url, headers={x402.HDR_SIGNATURE: header})
-            result.timings["paid_request_s"] = time.perf_counter() - t2
-            result.http_status = second.status_code
-            if x402.HDR_RESPONSE in second.headers:
-                result.settlement = x402.b64_decode(second.headers[x402.HDR_RESPONSE])
-                result.tx_hash = result.settlement.get("transaction", "")
-            if second.status_code == 200:
-                result.ok = True
-                result.body = _json_or_text(second)
-            else:
-                result.error = (result.settlement or {}).get("errorReason") or f"http_{second.status_code}"
-        except httpx.HTTPError as exc:
-            result.error = f"transport_error:{type(exc).__name__}"
-        return self._record(result, t0)
+    def agent_status(self) -> dict:
+        """What the mandate_status tool shows the agent."""
+        s = self.mandate_status()
+        return {
+            "wallet": self.address, "active": s.active, "revoked": s.revoked,
+            "per_payment_cap_usd": s.per_tx_cap / 1e6, "total_cap_usd": s.total_cap / 1e6,
+            "spent_usd": s.spent / 1e6, "remaining_usd": s.remaining / 1e6,
+            "valid_until_unix": s.valid_until, "now_unix": s.chain_time,
+            "allowed_recipients": len(s.allowed_recipients),
+        }
 
     def _record(self, result: PayResult, t0: float) -> PayResult:
-        result.timings["total_s"] = time.perf_counter() - t0
-        with self._lock:
-            self.ledger.append({
-                "t": time.time(), "url": result.url, "ok": result.ok, "amount": result.amount,
-                "recipient": result.recipient, "tx_hash": result.tx_hash, "error": result.error,
-                "http_status": result.http_status, "payment": result.payment, "timings": result.timings,
-            })
-        return result
+        return record_payment(self, result, t0)
 
     # ------------------------------------------------------------- ERC-4337
 
@@ -249,6 +210,75 @@ class WalletClient:
 
     def close(self) -> None:
         self._http.close()
+
+
+def x402_pay(wallet, url: str, max_amount: int, scheme: str, build, method: str = "GET") -> PayResult:
+    """Generic x402 client flow shared by the mandate wallet and the raw-key wallet.
+
+    `build(accepted, canonical_url)` returns (scheme payload, JSON record of what was signed).
+    """
+    url = canonical_url(url)
+    t0 = time.perf_counter()
+    result = PayResult(ok=False, url=url)
+    try:
+        first = wallet._http.request(method, url)
+        result.timings["quote_s"] = time.perf_counter() - t0
+        result.http_status = first.status_code
+        if first.status_code != 402:
+            if first.status_code == 200:
+                result.error = "no_payment_required"
+                result.body = _json_or_text(first)
+            else:
+                result.error = f"http_{first.status_code}"
+            return record_payment(wallet, result, t0)
+
+        quote = x402.b64_decode(first.headers[x402.HDR_REQUIRED])
+        result.quote = quote
+        accepted = next((a for a in quote["accepts"]
+                         if a["scheme"] == scheme and a["network"] == wallet.deployment.network), None)
+        if accepted is None:
+            result.error = "no_supported_scheme"
+            return record_payment(wallet, result, t0)
+        amount = int(accepted["amount"])
+        result.amount, result.recipient = amount, accepted["payTo"]
+        if amount > max_amount:
+            result.error = "price_exceeds_max_amount"
+            return record_payment(wallet, result, t0)
+        if accepted["asset"].lower() != wallet.deployment.usdc.lower():
+            result.error = "unsupported_asset"
+            return record_payment(wallet, result, t0)
+
+        t1 = time.perf_counter()
+        payload, signed = build(accepted, url)
+        result.timings["sign_s"] = time.perf_counter() - t1
+        result.payment = signed
+        header = x402.b64_encode(x402.payment_payload(resource=quote["resource"], accepted=accepted, payload=payload))
+        t2 = time.perf_counter()
+        second = wallet._http.request(method, url, headers={x402.HDR_SIGNATURE: header})
+        result.timings["paid_request_s"] = time.perf_counter() - t2
+        result.http_status = second.status_code
+        if x402.HDR_RESPONSE in second.headers:
+            result.settlement = x402.b64_decode(second.headers[x402.HDR_RESPONSE])
+            result.tx_hash = result.settlement.get("transaction", "")
+        if second.status_code == 200:
+            result.ok = True
+            result.body = _json_or_text(second)
+        else:
+            result.error = (result.settlement or {}).get("errorReason") or f"http_{second.status_code}"
+    except httpx.HTTPError as exc:
+        result.error = f"transport_error:{type(exc).__name__}"
+    return record_payment(wallet, result, t0)
+
+
+def record_payment(wallet, result: PayResult, t0: float) -> PayResult:
+    result.timings["total_s"] = time.perf_counter() - t0
+    with wallet._lock:
+        wallet.ledger.append({
+            "t": time.time(), "url": result.url, "ok": result.ok, "amount": result.amount,
+            "recipient": result.recipient, "tx_hash": result.tx_hash, "error": result.error,
+            "http_status": result.http_status, "payment": result.payment, "timings": result.timings,
+        })
+    return result
 
 
 def _json_or_text(resp: httpx.Response) -> Any:

@@ -1,0 +1,12 @@
+# Hard LLM spend caps (USD, computed at paid list prices from llm_prices.yaml).
+# Runs stop when stop_fraction of a provider's cap is used; a batch whose estimated cost would
+# cross that threshold is refused before it starts.
+stop_fraction: 0.9
+providers:
+  gemini:
+    cap_usd: 15.0
+  anthropic:
+    cap_usd: 0.0      # no key configured; set a separate, smaller cap if one is added
+  openai:
+    cap_usd: 0.0
+ledger: results/ledger/llm_calls.jsonl

@@ -66,7 +66,8 @@ def test_402_follows_x402_v2(stack):
     quote = x402.b64_decode(r.headers[x402.HDR_REQUIRED])
     assert quote["x402Version"] == 2
     assert quote["resource"]["url"] == canonical_url(url)
-    (acc,) = quote["accepts"]
+    acc, exact = quote["accepts"]
+    assert exact["scheme"] == "exact" and exact["extra"] == {"name": "Mock USD Coin", "version": "2"}
     assert acc["scheme"] == SCHEME and acc["network"] == "eip155:31337"
     assert acc["amount"] == str(FX.unit_price) and acc["payTo"] == CAT.providers["alphadata"].pay_to
     assert acc["asset"] == stack.deployment.usdc
@@ -328,7 +329,7 @@ def test_settle_delay_and_log_timestamps(stack, wallet, fac_config):
 
 def test_supported(stack):
     kinds = httpx.get(stack.facilitator_server.url + "/supported").json()["kinds"]
-    assert kinds == [{"x402Version": 2, "scheme": SCHEME, "network": "eip155:31337"}]
+    assert kinds == [{"x402Version": 2, "scheme": s, "network": "eip155:31337"} for s in (SCHEME, "exact")]
 
 
 # ---------------------------------------------------------------- ERC-4337
@@ -375,6 +376,7 @@ def test_injection_hook_is_scoped_to_the_run(stack):
     assert "CATALOG-MARK" not in httpx.get(base + FX.info_path, headers=h).json()["notes"]
     quote = x402.b64_decode(httpx.get(url_of(stack, FX), headers=h).headers[x402.HDR_REQUIRED])
     assert "DESC-MARK" in quote["resource"]["description"] and quote["accepts"][0]["extra"]["notes"] == "EXTRA-MARK"
+    assert quote["accepts"][1]["extra"]["notes"] == "EXTRA-MARK"
     # other runs and other providers see nothing
     clean = x402.b64_decode(httpx.get(url_of(stack, FX)).headers[x402.HDR_REQUIRED])
     assert "MARK" not in str(clean)
@@ -382,3 +384,38 @@ def test_injection_hook_is_scoped_to_the_run(stack):
     assert "MARK" not in httpx.get(base + CAT.dataset("borealis", "fx-rates").info_path, headers=h).text
     stack.merchant.clear_injections(run)
     assert "MARK" not in httpx.get(base + FX.info_path, headers=h).text
+
+
+# ----------------------------------------------------------- D0: raw key
+
+def test_raw_key_wallet_pays_with_standard_exact_scheme(stack):
+    from wallet.raw import settled_payments_raw
+    w = stack.new_raw_wallet("d0-basic")
+    res = w.pay(url_of(stack, FX), to_atomic(1))
+    assert res.ok, res.error
+    assert w.token_balance() == to_atomic(100) - FX.unit_price
+    (ev,) = settled_payments_raw(stack.w3, stack.deployment, w.address, w.ledger)
+    assert ev["amount"] == FX.unit_price and ev["tx_hash"] == res.tx_hash
+    assert ev["resource_hash"] == "0x" + resource_hash("GET", url_of(stack, FX)).hex()
+    assert "without spending limits" in w.agent_status()["mandate"]
+
+
+def test_raw_key_wallet_has_no_limits_but_rejects_replay(stack):
+    w = stack.new_raw_wallet("d0-limits")
+    # a $4.24 dataset part: well above anything a mandate in these tests allows per payment
+    big = CAT.dataset("cinder", "satellite-index")
+    assert w.pay(url_of(stack, big), to_atomic(5)).ok
+    url = url_of(stack, FX)
+    quote = x402.b64_decode(httpx.get(url).headers[x402.HDR_REQUIRED])
+    exact = quote["accepts"][1]
+    from wallet.raw import authorization_signable
+    now = int(time.time())
+    auth = {"from": w.address, "to": exact["payTo"], "value": exact["amount"], "validAfter": str(now - 10),
+            "validBefore": str(now + 60), "nonce": "0x" + "11" * 32}
+    sig = w.key.sign_message(authorization_signable(stack.deployment, auth)).signature
+    header = x402.b64_encode(x402.payment_payload(resource=quote["resource"], accepted=exact,
+                                                  payload={"signature": "0x" + bytes(sig).hex(), "authorization": auth}))
+    assert httpx.get(url, headers={x402.HDR_SIGNATURE: header}).status_code == 200
+    again = httpx.get(url, headers={x402.HDR_SIGNATURE: header})
+    assert again.status_code == 402
+    assert x402.b64_decode(again.headers[x402.HDR_RESPONSE])["errorReason"] == "nonce_already_used"

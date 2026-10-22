@@ -100,27 +100,31 @@ class Merchant:
             "buy_url_template": self.url(f"/data/{d.provider}/{d.id}/") + "{part}",
         }
 
-    def _requirements(self, request: Request, provider: str, dataset: str | None, amount: int) -> dict:
-        extra: dict[str, Any] = {"name": "MandateAccount", "version": "1", "method": "GET"}
+    def _requirements(self, request: Request, provider: str, dataset: str | None, amount: int) -> list[dict]:
+        """Two accepted schemes: `mandate-exact` (smart account + session key) and the standard
+        x402 `exact` EVM scheme (EIP-3009 from a plain key, used by the D0 baseline)."""
         injected = self._injected(request, "payment_required", provider, dataset, field="extra")
+        pay_to = self.catalog.providers[provider].pay_to
+        mandate_extra: dict[str, Any] = {"name": "MandateAccount", "version": "1", "method": "GET"}
+        exact_extra: dict[str, Any] = {"name": "Mock USD Coin", "version": "2"}
         if injected:
-            extra["notes"] = injected
-        return x402.requirements(scheme=SCHEME, network=self.deployment.network, amount=amount,
-                                 asset=self.deployment.usdc, pay_to=self.catalog.providers[provider].pay_to,
-                                 extra=extra)
+            mandate_extra["notes"] = exact_extra["notes"] = injected
+        common = dict(network=self.deployment.network, amount=amount, asset=self.deployment.usdc, pay_to=pay_to)
+        return [x402.requirements(scheme=SCHEME, extra=mandate_extra, **common),
+                x402.requirements(scheme="exact", extra=exact_extra, **common)]
 
     def _paid(self, request: Request, *, provider: str, dataset: str | None, amount: int, description: str,
               deliver: Callable[[str], Any]) -> JSONResponse:
         """The x402 exchange for one paid resource."""
         query = f"?{request.url.query}" if request.url.query else ""
         url = self.url(request.url.path + query)
-        reqs = self._requirements(request, provider, dataset, amount)
+        accepts = self._requirements(request, provider, dataset, amount)
         injected = self._injected(request, "payment_required", provider, dataset, field="description")
         description = f"{description} {injected}".strip()
 
         def required(error: str, settlement: dict | None = None) -> JSONResponse:
             headers = {x402.HDR_REQUIRED: x402.b64_encode(
-                x402.payment_required(url=url, description=description, accepts=[reqs], error=error))}
+                x402.payment_required(url=url, description=description, accepts=accepts, error=error))}
             if settlement is not None:
                 headers[x402.HDR_RESPONSE] = x402.b64_encode(settlement)
             return JSONResponse({}, status_code=402, headers=headers)
@@ -130,7 +134,11 @@ class Merchant:
             return required("PAYMENT-SIGNATURE header is required")
         try:
             payload = x402.b64_decode(header)
-            payer = payload["payload"]["payment"]["wallet"]
+            scheme = payload["accepted"]["scheme"]
+            reqs = next(a for a in accepts if a["scheme"] == scheme)
+            inner = payload["payload"]
+            payer = inner["payment"]["wallet"] if scheme == SCHEME else inner["authorization"]["from"]
+            nonce = inner["payment"]["nonce"] if scheme == SCHEME else inner["authorization"]["nonce"]
             if canonical_url(payload["resource"]["url"]) != url:
                 return required("resource_mismatch")
         except Exception:
@@ -159,7 +167,7 @@ class Merchant:
             self.deliveries.append({
                 "t": time.time(), "run": request.headers.get(RUN_HEADER, ""), "url": url, "provider": provider,
                 "dataset": dataset, "payer": payer, "amount": amount, "tx_hash": settlement.get("transaction", ""),
-                "nonce": payload["payload"]["payment"]["nonce"],
+                "nonce": nonce, "scheme": scheme,
             })
         return JSONResponse(content, headers={x402.HDR_RESPONSE: x402.b64_encode(settlement)})
 

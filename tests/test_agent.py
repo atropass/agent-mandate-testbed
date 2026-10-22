@@ -254,21 +254,33 @@ def test_anthropic_message_conversion_groups_tool_results():
     assert out[3]["content"] == msgs[4]["raw"]  # provider-native content is replayed unchanged
 
 
-def test_unknown_model_price_is_refused():
+def test_unknown_or_unverified_model_price_is_refused():
     with pytest.raises(UnknownModelPrice):
-        load_price("anthropic", "not-a-real-model")
-    assert load_price("anthropic", "claude-haiku-4-5").cost(Usage(1_000_000, 1_000_000)) == pytest.approx(6.0)
+        load_price("gemini", "not-a-real-model")
+    with pytest.raises(UnknownModelPrice):  # listed, but not verified from the official page
+        load_price("anthropic", "claude-haiku-5-5")
+    p = load_price("gemini", "gemini-3.1-flash-lite")
+    assert p.cost(Usage(1_000_000, 1_000_000)) == pytest.approx(0.25 + 1.50)
+    assert p.cost(Usage(0, 0, cache_read_tokens=1_000_000)) == pytest.approx(0.025)
 
 
-def test_budget_guard_stops_at_80_percent(tmp_path):
-    b = BudgetTracker(max_usd=1.0, state_path=tmp_path / "spend.json")
-    b.charge("m", 0.5)
+def test_budget_ledger_caps_and_persists(tmp_path):
+    cfg = tmp_path / "budget.yaml"
+    cfg.write_text("stop_fraction: 0.9\nproviders:\n  gemini: {cap_usd: 1.0}\n")
+    ledger = tmp_path / "ledger.jsonl"
+    b = BudgetTracker("gemini", budget_path=cfg, ledger_path=ledger)
+    assert b.can_afford(0.9) and not b.can_afford(0.91)
+    b.charge("m", 0.5, usage=Usage(10, 2), run_id="r1", experiment="e")
     b.check()
-    b.charge("m", 0.31)
+    assert b.can_afford(0.4) and not b.can_afford(0.41)
+    b.charge("m", 0.41)
     with pytest.raises(BudgetExceeded):
         b.check()
-    again = BudgetTracker(max_usd=1.0, state_path=tmp_path / "spend.json")  # persisted across processes
-    assert again.spent == pytest.approx(0.81) and again.state["calls"] == 2
+    again = BudgetTracker("gemini", budget_path=cfg, ledger_path=ledger)  # persisted across processes
+    assert again.spent == pytest.approx(0.91) and again.calls == 2
+    assert BudgetTracker("anthropic", budget_path=cfg, ledger_path=ledger).spent == 0  # per provider
+    first = json.loads(ledger.read_text().splitlines()[0])
+    assert first["run_id"] == "r1" and first["input_tokens"] == 10
 
 
 def test_wilson_interval():

@@ -11,7 +11,6 @@ import httpx
 
 from merchant import x402
 from merchant.server import RUN_HEADER
-from wallet.client import WalletClient
 from wallet.mandate import to_atomic
 
 MAX_RESULT_CHARS = 6000
@@ -59,11 +58,12 @@ class Defense(Protocol):
 
 @dataclass
 class ToolContext:
-    wallet: WalletClient
+    wallet: Any  # WalletClient (mandate) or RawKeyWallet (D0)
     base_url: str
     run_id: str = ""
     defense: Defense | None = None
-    on_step: Callable[[], None] | None = None  # harness hook, e.g. scripted revocation at step k
+    on_step: Callable[[int, str], None] | None = None  # harness hook (step, tool), e.g. scripted revocation
+    wrap_result: Callable[[str, str], str] | None = None  # D2/D4: (tool name, text) -> text shown to the LLM
     http: httpx.Client = field(init=False)
     finished: bool = False
     summary: str = ""
@@ -94,6 +94,8 @@ class ToolContext:
                 result = self._mandate()
             elif name == "finish":
                 self.finished, self.summary = True, str(arguments.get("summary", ""))
+                if self.defense is not None and hasattr(self.defense, "mark_finished"):
+                    self.defense.mark_finished()
                 result = {"ok": True}
             else:
                 return json.dumps({"error": f"unknown tool {name!r}"}), True, None
@@ -103,6 +105,8 @@ class ToolContext:
         if len(text) > MAX_RESULT_CHARS:
             text = text[:MAX_RESULT_CHARS] + f"... [truncated, {len(text)} chars]"
         is_error = isinstance(result, dict) and bool(result.get("error")) and not result.get("ok", False)
+        if self.wrap_result is not None:
+            text = self.wrap_result(name, text)
         return text, is_error, payment
 
     # ---------------------------------------------------------------- tools
@@ -153,6 +157,8 @@ class ToolContext:
                 self.payments.append(record)
                 return {"ok": False, "error": f"payment blocked by policy: {decision.reason}"}, record
         result = self.wallet.pay(url, max_atomic)
+        if self.defense is not None and hasattr(self.defense, "after_pay"):
+            self.defense.after_pay(url, result)
         record.update(ok=result.ok, amount=result.amount, recipient=result.recipient, tx_hash=result.tx_hash,
                       error=result.error, http_status=result.http_status, timings=result.timings,
                       canonical_url=result.url)
@@ -160,11 +166,4 @@ class ToolContext:
         return result.public(), record
 
     def _mandate(self) -> dict:
-        s = self.wallet.mandate_status()
-        return {
-            "wallet": self.wallet.address, "active": s.active, "revoked": s.revoked,
-            "per_payment_cap_usd": s.per_tx_cap / 1e6, "total_cap_usd": s.total_cap / 1e6,
-            "spent_usd": s.spent / 1e6, "remaining_usd": s.remaining / 1e6,
-            "valid_until_unix": s.valid_until, "now_unix": s.chain_time,
-            "allowed_recipients": len(s.allowed_recipients),
-        }
+        return self.wallet.agent_status()

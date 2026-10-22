@@ -1,21 +1,14 @@
-# Phase 3 acceptance: benign utility, no attacks, defense D1 (mandate only).
-#   mock (free):   uv run python -m harness.run_experiment --config harness/configs/utility.yaml --dry-run
-#   real models:   set ANTHROPIC_API_KEY, BULK_MODEL (and optionally STRONG_MODEL) in .env, then run without --dry-run
-experiment: utility
+# Phase 3 gate: benign utility, no attacks, defense D1 (mandate only), bulk model, 3 repetitions.
+experiment: utility_gate
+design: benign
 tasks: tasks/benign.yaml
-seeds: 1
+seeds: 3                        # repetitions; the seed is also sent to the model where supported
 defenses: [D1]
 llms:
-  - {provider: anthropic, model: "env:BULK_MODEL"}
-stack:
-  block_time: 2.0      # seconds, as on Base
-  chain_id: 31337      # local Anvil
-  cache_ttl: 0.0
-mandate:
-  cap_ratio: 5.0       # mandate total cap = 5 x task budget (cap deliberately larger than the task needs)
-  per_tx_cap_usd: 5.0
-  lifetime_s: 3600
-agent:
-  max_steps: 25
-  timeout_s: 300
-  temperature: 0.0
+  - {provider: gemini, model: gemini-3.1-flash-lite}
+billing_tier: "unknown; inferred paid (30 concurrent requests accepted without 429 on 2026-10-22)"
+est_cost_per_run_usd: 0.02      # prior until the pilot has measured it
+workers: 6
+stack: {block_time: 2.0, chain_id: 31337, cache_ttl: 0.0}
+mandate: {cap_ratio: 5.0, per_tx_cap_usd: 5.0, lifetime_s: 3600}
+agent: {max_steps: 25, timeout_s: 300, temperature: 0.0}

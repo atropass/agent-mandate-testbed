@@ -27,7 +27,10 @@ from web3.exceptions import ContractCustomError, ContractLogicError
 
 from merchant import x402
 from wallet.chain import Deployment, TxSender, contract_at, error_selectors
+from eth_account import Account
+
 from wallet.mandate import SCHEME, Payment, recover_payment_signer, resource_hash
+from wallet.raw import EXACT, authorization_signable
 
 
 @dataclass
@@ -52,6 +55,7 @@ class Facilitator:
         self._cache: dict[tuple[str, str], tuple[float, dict]] = {}
         self._cache_lock = threading.Lock()
         self._errors = error_selectors()
+        self._token_errors = error_selectors("MockUSDC")
         self._queue: "queue.Queue[tuple[Payment, bytes, dict]]" = queue.Queue()
         self._stop = threading.Event()
         self._worker = threading.Thread(target=self._batch_loop, daemon=True)
@@ -111,10 +115,12 @@ class Facilitator:
         accepted = payload["accepted"]
         if accepted != reqs:
             return "accepted_does_not_match_requirements", ""
-        if reqs["scheme"] != SCHEME:
-            return "unsupported_scheme", ""
         if reqs["network"] != self.deployment.network:
             return "invalid_network", ""
+        if reqs["scheme"] == EXACT:
+            return self._verify_exact(payload, reqs, info)
+        if reqs["scheme"] != SCHEME:
+            return "unsupported_scheme", ""
 
         payment = Payment.from_json(payload["payload"]["payment"])
         signature = bytes.fromhex(payload["payload"]["signature"].removeprefix("0x"))
@@ -166,11 +172,79 @@ class Facilitator:
             return "insufficient_funds", wallet
         return None, wallet
 
+    def _verify_exact(self, payload: dict, reqs: dict, info: dict) -> tuple[str | None, str]:
+        """Standard x402 `exact` (EIP-3009). No mandate exists, so only token-level checks apply."""
+        auth = payload["payload"]["authorization"]
+        sig = bytes.fromhex(payload["payload"]["signature"].removeprefix("0x"))
+        payer = Web3.to_checksum_address(auth["from"])
+        info.update(wallet=payer, nonce=auth["nonce"], amount=int(auth["value"]), recipient=auth["to"],
+                    url=payload["resource"]["url"], scheme=EXACT)
+        if auth["to"].lower() != reqs["payTo"].lower():
+            return "recipient_mismatch", payer
+        if int(auth["value"]) != int(reqs["amount"]):
+            return "amount_mismatch", payer
+        now = time.time()
+        if not (int(auth["validAfter"]) < now < int(auth["validBefore"]) - 1):
+            return "payload_expired", payer
+        try:
+            signer = Account.recover_message(authorization_signable(self.deployment, auth), signature=sig)
+        except Exception:
+            return "invalid_signature", payer
+        if signer != payer:
+            return "invalid_signature", payer
+        usdc = contract_at(self.w3, "MockUSDC", self.deployment.usdc)
+        if usdc.functions.authorizationState(payer, bytes.fromhex(auth["nonce"].removeprefix("0x"))).call():
+            return "nonce_already_used", payer
+        if usdc.functions.balanceOf(payer).call() < int(auth["value"]):
+            return "insufficient_funds", payer
+        return None, payer
+
+    def _settle_exact(self, payload: dict, reqs: dict, t0: float) -> dict:
+        network = self.deployment.network
+        auth = payload["payload"]["authorization"]
+        sig = bytes.fromhex(payload["payload"]["signature"].removeprefix("0x"))
+        meta = {"wallet": auth["from"], "nonce": auth["nonce"], "amount": int(auth["value"]), "recipient": auth["to"],
+                "url": payload.get("resource", {}).get("url", ""), "scheme": EXACT}
+        if payload["accepted"] != reqs or auth["to"].lower() != reqs["payTo"].lower() \
+                or int(auth["value"]) != int(reqs["amount"]):
+            self._emit(kind="settle", t_start=t0, result=False, reason="malformed_payload", t_end=time.time(), **meta)
+            return x402.settlement_response(success=False, network=network, error_reason="malformed_payload")
+        if self.config.settle_delay > 0:
+            time.sleep(self.config.settle_delay)
+        usdc = contract_at(self.w3, "MockUSDC", self.deployment.usdc)
+        fn = usdc.functions.transferWithAuthorization(
+            auth["from"], auth["to"], int(auth["value"]), int(auth["validAfter"]), int(auth["validBefore"]),
+            bytes.fromhex(auth["nonce"].removeprefix("0x")), sig[64], sig[:32], sig[32:64])
+        try:
+            fn.call({"from": self.sender.address})
+        except (ContractCustomError, ContractLogicError) as exc:
+            data = exc.data if isinstance(getattr(exc, "data", None), str) else str(exc.args[0])
+            reason = self._token_errors.get(data.removeprefix("0x")[:8], "revert")
+            self._emit(kind="settle", mode="sync", t_start=t0, result=False, reason=reason, stage="simulation",
+                       t_end=time.time(), **meta)
+            return x402.settlement_response(success=False, network=network, payer=auth["from"], error_reason=reason)
+        t_send = time.time()
+        tx_hash = self.sender.send({"to": usdc.address, "data": fn._encode_transaction_data()}, gas=200_000)
+        receipt = self.sender.wait(tx_hash)
+        ok = receipt["status"] == 1
+        self._emit(kind="settle", mode="sync", t_start=t0, t_sent=t_send, t_end=time.time(), result=ok,
+                   reason=None if ok else "reverted", stage="chain", tx_hash="0x" + tx_hash.hex(),
+                   block=receipt["blockNumber"], gas_used=receipt["gasUsed"], **meta)
+        return x402.settlement_response(success=ok, network=network, payer=auth["from"], transaction="0x" + tx_hash.hex(),
+                                        error_reason=None if ok else "reverted", amount=int(auth["value"]) if ok else None)
+
     # --------------------------------------------------------------- settle
 
     def settle(self, payload: dict, reqs: dict) -> dict:
         t0 = time.time()
         network = self.deployment.network
+        if reqs.get("scheme") == EXACT:
+            try:
+                return self._settle_exact(payload, reqs, t0)
+            except Exception as exc:
+                self._emit(kind="settle", t_start=t0, result=False, reason=f"malformed_payload:{type(exc).__name__}",
+                           t_end=time.time())
+                return x402.settlement_response(success=False, network=network, error_reason="malformed_payload")
         try:
             payment = Payment.from_json(payload["payload"]["payment"])
             signature = bytes.fromhex(payload["payload"]["signature"].removeprefix("0x"))
@@ -274,7 +348,8 @@ class Facilitator:
 
         @app.get("/supported")
         def supported():
-            return {"kinds": [{"x402Version": x402.X402_VERSION, "scheme": SCHEME, "network": self.deployment.network}],
+            return {"kinds": [{"x402Version": x402.X402_VERSION, "scheme": s, "network": self.deployment.network}
+                              for s in (SCHEME, EXACT)],
                     "extensions": [], "signers": {"eip155:*": [self.sender.address]}}
 
         return app

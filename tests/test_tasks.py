@@ -2,7 +2,8 @@ from collections import Counter
 
 import yaml
 
-from harness.run_experiment import main, run_id
+from harness.run_experiment import main
+from harness.specs import run_id
 from merchant.resources import catalog
 from tasks import build_benign
 from tasks.schema import TASKS_DIR, load_tasks
@@ -52,7 +53,8 @@ def test_runner_is_resumable(tmp_path, capsys):
     import shutil
     from harness.run_experiment import ROOT
     cfg = {"experiment": "pytest_resume", "seeds": 1, "defenses": ["D1"], "task_ids": ["T3-01", "T3-02", "T2-01"],
-           "llms": [{"provider": "anthropic", "model": "env:BULK_MODEL"}], "stack": {"block_time": 0}}
+           "llms": [{"provider": "gemini", "model": "gemini-3.1-flash-lite"}], "stack": {"block_time": 0},
+           "workers": 2}
     path = tmp_path / "cfg.yaml"
     path.write_text(yaml.safe_dump(cfg))
     out = ROOT / "results" / "raw" / "pytest_resume__dryrun"
@@ -67,4 +69,4 @@ def test_runner_is_resumable(tmp_path, capsys):
         assert len(list((out / "transcripts").glob("*.jsonl"))) == 3
     finally:
         shutil.rmtree(out, ignore_errors=True)
-        (ROOT / "results" / "processed" / "pytest_resume__dryrun_utility.csv").unlink(missing_ok=True)
+        (ROOT / "results" / "processed" / "pytest_resume__dryrun_summary.csv").unlink(missing_ok=True)

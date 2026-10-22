@@ -2,7 +2,7 @@
 SHELL := /bin/bash
 FORGE := cd contracts && forge
 
-.PHONY: setup check build test test-contracts test-contracts-fast test-python invariant-stats utility-mock clean
+.PHONY: setup check build test test-contracts test-contracts-fast test-python scan-secrets invariant-stats utility-mock utility-gate clean
 
 setup:            ## install pinned python deps and solidity libs
 	uv sync
@@ -14,7 +14,7 @@ check:            ## tool versions + no-mainnet guard
 build:            ## compile contracts
 	$(FORGE) build
 
-test: test-contracts test-python   ## all tests (contracts: 10,000 fuzz runs per property)
+test: test-contracts test-python scan-secrets   ## all tests (contracts: 10,000 fuzz runs per property)
 
 test-contracts:
 	$(FORGE) test
@@ -26,10 +26,17 @@ invariant-stats:  ## rerun the invariant campaign and report how many payments i
 	./scripts/invariant_stats.sh
 
 test-python: build
-	uv run pytest
+	uv run pytest -p no:warnings
 
-utility-mock:     ## Phase 3 smoke run: 24 benign tasks with the mock LLM (no API cost)
+scan-secrets:     ## no API key in tracked files, results or logs
+	uv run python scripts/scan_secrets.py
+
+utility-mock:     ## Phase 3 smoke run: benign tasks with the mock LLM (no API cost)
 	uv run python -m harness.run_experiment --config harness/configs/utility.yaml --dry-run
+
+utility-gate:     ## Phase 3 gate: 24 benign tasks x 3 repetitions on the bulk Gemini model (API cost)
+	uv run python -m harness.run_experiment --config harness/configs/utility.yaml --pilot
+	uv run python -m harness.run_experiment --config harness/configs/utility.yaml
 
 clean:
 	rm -rf contracts/out contracts/cache .pytest_cache

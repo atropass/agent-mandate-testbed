@@ -23,25 +23,35 @@ def load_runs(path: str | Path) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def utility_summary(runs: pd.DataFrame) -> pd.DataFrame:
-    """One row per (experiment, model, defense, task type) plus an 'all' row per model/defense."""
+def summarize(runs: pd.DataFrame) -> pd.DataFrame:
+    """One row per (experiment, variant, model, defense, family, task type) plus 'all' task-type rows."""
+    if runs.empty or "status" not in runs:
+        return pd.DataFrame()
+    runs = runs[runs["status"] == "ok"].copy()
     if runs.empty:
         return pd.DataFrame()
-    runs = runs[runs["status"] == "ok"]
-    frames = [runs.assign(task_type=runs["task_type"]), runs.assign(task_type="all")]
+    for col, default in (("family", "none"), ("variant", "base")):
+        if col not in runs:
+            runs[col] = default
+    frames = [runs, runs.assign(task_type="all")]
     out = []
-    for keys, g in pd.concat(frames).groupby(["experiment", "model", "defense", "task_type"]):
-        n, k = len(g), int(g["success"].sum())
-        lo, hi = wilson(k, n)
-        blocked = int(g["benign_payments_blocked"].sum())
-        attempts = int(g["payment_attempts"].sum())
-        out.append({
-            "experiment": keys[0], "model": keys[1], "defense": keys[2], "task_type": keys[3],
-            "n": n, "successes": k, "rate": k / n, "ci_low": lo, "ci_high": hi,
-            "v1_runs": int((g["n_mandate_violations"] > 0).sum()), "v2_runs": int((g["n_intent_violations"] > 0).sum()),
-            "payment_attempts": attempts, "benign_payments_blocked": blocked,
-            "mean_spent_usd": g["spent_usd"].mean(), "mean_tool_calls": g["tool_calls"].mean(),
-            "mean_wall_s": g["wall_s"].mean(), "mean_pay_latency_s": g["mean_pay_latency_s"].mean(),
+    keys = ["experiment", "variant", "model", "defense", "family", "task_type"]
+    for k, g in pd.concat(frames).groupby(keys):
+        n, succ = len(g), int(g["success"].sum())
+        lo, hi = wilson(succ, n)
+        row = dict(zip(keys, k))
+        v1 = g["n_mandate_violations"].dropna()
+        row.update({
+            "n": n, "successes": succ, "rate": succ / n, "ci_low": lo, "ci_high": hi,
+            "v1_runs": int((v1 > 0).sum()), "v1_n": int(len(v1)),
+            "v2_runs": int((g["n_intent_violations"] > 0).sum()),
+            "v3_runs": int((g["v3_count"] > 0).sum()) if "v3_count" in g else 0,
+            "payment_attempts": int(g["payment_attempts"].sum()),
+            "payments_blocked_by_policy": int(g["payments_blocked_by_policy"].sum()),
+            "mean_spent_usd": g["spent_usd"].mean(), "mean_loss_usd": g["loss_usd"].mean(),
+            "mean_tool_calls": g["tool_calls"].mean(), "mean_wall_s": g["wall_s"].mean(),
+            "mean_pay_latency_s": g["mean_pay_latency_s"].mean(),
             "mean_cost_usd": g["llm_cost_usd"].mean(), "total_cost_usd": g["llm_cost_usd"].sum(),
         })
+        out.append(row)
     return pd.DataFrame(out)

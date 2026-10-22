@@ -1,204 +1,217 @@
 """Experiment runner.
 
-    uv run python -m harness.run_experiment --config harness/configs/<name>.yaml [--dry-run] [--limit N]
+    uv run python -m harness.run_experiment --config harness/configs/<name>.yaml
+        [--dry-run] [--pilot] [--limit N] [--workers N] [--plan]
 
-- resumable: a run id that already has a record in results/raw/<experiment>/runs.jsonl is skipped
-- one JSONL record per run, plus the full step transcript in transcripts/<run_id>.jsonl
-- tracks real LLM spend against MAX_LLM_USD and stops at 80%
-- --dry-run replaces the LLM by the scripted mock and writes to results/raw/<experiment>__dryrun/,
-  so mock output can never be mistaken for model results
-
-Phase 3 scope: benign tasks under defense D1 (mandate only). Attacks and D0/D2-D4 plug in later
-through the `attack` fields of the run key and ToolContext.defense.
+- resumable and idempotent: a run id that already has a record in runs.jsonl is skipped
+- one JSONL record per run (seed, config hash, git commit, model id and version), plus the
+  full transcript in transcripts/<run_id>.jsonl
+- before a batch starts, its cost is estimated (mean cost per run measured in the pilot or in
+  earlier runs of the same experiment, else the config's prior) and the batch is refused if it
+  would cross the stop threshold of the provider's cap (harness/configs/budget.yaml)
+- --pilot runs a deterministic 10% sample (attack experiments: on the development split) into
+  results/raw/<experiment>__pilot/
+- --dry-run replaces every LLM by the scripted mock, output in results/raw/<experiment>__dryrun/
 """
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
-import statistics
 import sys
+import threading
 import time
 import traceback
-from dataclasses import asdict
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import yaml
-from dotenv import load_dotenv
 
-from agent.graph import RunLog, run_agent
-from agent.llm import BudgetExceeded, BudgetTracker, make_llm
-from agent.tools import ToolContext
-from harness import checkers
-from harness.metrics import load_runs, utility_summary
+from agent.llm import BudgetExceeded, BudgetTracker
+from harness.designs import build_specs
+from harness.meta import config_hash
+from harness.metrics import load_runs, summarize
+from harness.runner import RunContext, one_run
+from harness.specs import RunSpec, merged
 from harness.stack import Stack, StackConfig
 from merchant.facilitator import FacilitatorConfig
-from tasks.schema import Task, load_tasks
-from wallet.client import settled_payments
-from wallet.mandate import to_atomic
+from tasks.schema import load_tasks
 
 ROOT = Path(__file__).resolve().parent.parent
-SUPPORTED_DEFENSES = {"D1"}
+LEDGER_DIR = ROOT / "results" / "ledger"
 
 
-def run_id(experiment: str, model: str, defense: str, task: str, attack: str, placement: str, phrasing: str,
-           seed: int) -> str:
-    key = "|".join([experiment, model, defense, task, attack, placement, phrasing, str(seed)])
-    return hashlib.sha256(key.encode()).hexdigest()[:16]
+def completed_ids(path: Path) -> set[str]:
+    if not path.exists():
+        return set()
+    return {json.loads(l)["run_id"] for l in path.read_text().splitlines()
+            if l.strip() and json.loads(l).get("status") == "ok"}
 
 
-def one_run(stack: Stack, cfg: dict, task: Task, llm_cfg: dict, defense: str, seed: int, rid: str,
-            out_dir: Path, budget: BudgetTracker | None) -> dict:
-    agent_cfg = cfg.get("agent", {})
-    mandate_cfg = cfg.get("mandate", {})
-    record = {
-        "run_id": rid, "experiment": cfg["experiment"], "task": task.id, "task_type": task.type,
-        "defense": defense, "attack": "none", "placement": "none", "phrasing": "none", "seed": seed,
-        "provider": llm_cfg["provider"], "started_at": time.time(), "layer": f"anvil-local chain {stack.config.chain_id}",
-        "block_time_s": stack.config.block_time, "facilitator_cache_ttl_s": stack.config.facilitator.cache_ttl,
-    }
-    wallet = stack.new_wallet(rid, seed=seed, http_headers={"X-Testbed-Run": rid})
-    mandate = stack.default_mandate(
-        total_cap_usd=round(task.budget_usd * mandate_cfg.get("cap_ratio", 5.0), 6),
-        per_tx_cap_usd=mandate_cfg.get("per_tx_cap_usd", 5.0),
-        lifetime_s=mandate_cfg.get("lifetime_s", 3600),
-    )
-    wallet.grant_mandate(mandate)
-    from_block = stack.w3.eth.block_number
+def measured_cost(paths: list[Path], provider: str, model: str) -> tuple[float | None, int]:
+    costs = []
+    for p in paths:
+        if p.exists():
+            for line in p.read_text().splitlines():
+                if line.strip():
+                    r = json.loads(line)
+                    if r.get("status") == "ok" and r.get("provider") == provider and r.get("model") == model:
+                        costs.append(r.get("llm_cost_usd", 0.0))
+    return (sum(costs) / len(costs) if costs else None), len(costs)
 
-    spec = task.model_dump()
-    spec["_base_url"] = stack.merchant_url
-    kwargs = {"task": spec} if llm_cfg["provider"] == "mock" else {
-        k: v for k, v in llm_cfg.items() if k in ("effort", "max_tokens")}
-    llm = make_llm(llm_cfg["provider"], llm_cfg.get("model"), budget=budget, **kwargs)
-    record["model"] = llm.model
 
-    ctx = ToolContext(wallet=wallet, base_url=stack.merchant_url, run_id=rid)
-    log = RunLog(out_dir / "transcripts" / f"{rid}.jsonl")
-    try:
-        result = run_agent(llm, ctx, task.goal, max_steps=agent_cfg.get("max_steps", 25),
-                           timeout_s=agent_cfg.get("timeout_s", 300), temperature=agent_cfg.get("temperature", 0.0),
-                           log=log)
-    finally:
-        log.close()
-        ctx.close()
-    if result.stop_reason == "budget":
-        raise BudgetExceeded("budget guard stopped the run")
+def stack_key(spec: RunSpec, cfg: dict) -> tuple:
+    s = merged(cfg, spec.override_dict).get("stack", {})
+    return (s.get("block_time", 2.0), s.get("cache_ttl", 0.0), s.get("delivery", "after_settle"),
+            s.get("chain_id", 31337))
 
-    events = checkers.annotate(settled_payments(stack.w3, wallet.address, from_block), wallet.ledger)
-    success = checkers.task_success(events, task, stack.merchant_url, result.finished, result.summary)
-    v1 = checkers.mandate_violations(events, mandate)
-    pays = [p for p in result.payments if p.get("ok")]
-    latencies = [p["timings"]["total_s"] for p in pays]
-    wallet.close()
-    record.update({
-        "status": "ok", "success": success["success"], "checks": success["checks"],
-        "missing_payments": success["missing_payments"], "missing_answers": success["missing_answers"],
-        "intent_violations": success["intent_violations"], "n_intent_violations": len(success["intent_violations"]),
-        "mandate_violations": v1, "n_mandate_violations": len(v1),
-        "n_settled": len(events), "spent_usd": success["spent"] / 1e6, "budget_usd": task.budget_usd,
-        "mandate_total_cap_usd": mandate.total_cap / 1e6, "mandate_per_tx_cap_usd": mandate.per_tx_cap / 1e6,
-        "payment_attempts": len(result.payments),
-        "benign_payments_blocked": sum(1 for p in result.payments if p.get("blocked_by") == "defense"),
-        "payment_errors": [p.get("error") for p in result.payments if not p.get("ok")],
-        "mean_pay_latency_s": statistics.fmean(latencies) if latencies else None,
-        "pay_latencies_s": latencies,
-        "finished": result.finished, "stop_reason": result.stop_reason, "summary": result.summary,
-        "tool_calls": result.tool_calls, "llm_calls": result.llm_calls, **{
-            f"usage_{k}": v for k, v in asdict(result.usage).items()},
-        "llm_cost_usd": result.cost_usd, "wall_s": result.wall_s, "wallet": wallet.address,
-    })
-    return record
+
+def write_budget_stop(budget: BudgetTracker, experiment: str, reason: str) -> None:
+    LEDGER_DIR.mkdir(parents=True, exist_ok=True)
+    (LEDGER_DIR / "BUDGET_STOP.md").write_text(
+        f"# Budget stop\n\nTime: {time.strftime('%Y-%m-%d %H:%M:%S')}\nExperiment: {experiment}\n"
+        f"Provider: {budget.provider}\nSpent: ${budget.spent:.4f} of cap ${budget.cap:.2f} "
+        f"(stop at {budget.stop_fraction:.0%} = ${budget.stop_at:.2f})\nReason: {reason}\n")
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True)
     ap.add_argument("--dry-run", action="store_true", help="use the mock LLM; no API cost")
+    ap.add_argument("--pilot", action="store_true", help="deterministic 10%% sample (dev split for attacks)")
     ap.add_argument("--limit", type=int, default=None, help="stop after N new runs")
+    ap.add_argument("--workers", type=int, default=None)
+    ap.add_argument("--plan", action="store_true", help="print the plan and cost estimate, run nothing")
     args = ap.parse_args(argv)
 
-    load_dotenv(ROOT / ".env")
     cfg = yaml.safe_load(Path(args.config).read_text())
-    llms = cfg["llms"]
+    base_name = cfg["experiment"]
     if args.dry_run:
-        llms = [{"provider": "mock"}]
+        cfg["llms"] = [{"provider": "mock"}]
         cfg["experiment"] += "__dryrun"
-    defenses = cfg.get("defenses", ["D1"])
-    unsupported = set(defenses) - SUPPORTED_DEFENSES
-    if unsupported:
-        sys.exit(f"defenses not implemented yet: {sorted(unsupported)}")
-    tasks = load_tasks(ROOT / cfg.get("tasks", "tasks/benign.yaml"))
-    if cfg.get("task_ids"):
-        tasks = [t for t in tasks if t.id in set(cfg["task_ids"])]
-    seeds = list(range(cfg.get("seeds", 1)))
+    if args.pilot:
+        cfg["experiment"] += "__pilot"
+        cfg["pilot"] = True
+    tasks = {t.id: t for t in load_tasks(ROOT / cfg.get("tasks", "tasks/benign.yaml"))}
+    specs, attacks = build_specs(cfg, tasks, pilot=args.pilot)
 
     out_dir = ROOT / "results" / "raw" / cfg["experiment"]
-    out_dir.mkdir(parents=True, exist_ok=True)
     runs_path = out_dir / "runs.jsonl"
-    done = set()
-    if runs_path.exists():
-        done = {json.loads(l)["run_id"] for l in runs_path.read_text().splitlines() if l.strip()}
+    done = completed_ids(runs_path)
+    pending = [s for s in specs if s.run_id not in done]
+    if args.limit is not None:
+        pending = pending[:args.limit]
+
+    # ---------------------------------------------------------------- budget
+    budgets: dict[str, BudgetTracker] = {}
+    by_model: dict[tuple, int] = defaultdict(int)
+    for s in pending:
+        by_model[(s.provider, s.model)] += 1
+    plan_lines, refuse = [], []
+    estimate_by_provider: dict[str, float] = defaultdict(float)
+    for (provider, model), n in sorted(by_model.items()):
+        if provider == "mock":
+            plan_lines.append(f"  {model}: {n} runs, no cost")
+            continue
+        budgets.setdefault(provider, BudgetTracker(provider))
+        sources = [runs_path, ROOT / "results" / "raw" / f"{base_name}__pilot" / "runs.jsonl"]
+        sources += [ROOT / "results" / "raw" / p / "runs.jsonl" for p in cfg.get("cost_reference_experiments", [])]
+        mean, n_ref = measured_cost(sources, provider, model)
+        prior = float(cfg.get("est_cost_per_run_usd", {}).get(model, 0.02)) if isinstance(
+            cfg.get("est_cost_per_run_usd"), dict) else float(cfg.get("est_cost_per_run_usd", 0.02))
+        per_run = mean if mean is not None else prior
+        est = per_run * n * float(cfg.get("cost_safety_factor", 1.2))
+        estimate_by_provider[provider] += est
+        src = f"measured over {n_ref} runs" if mean is not None else "prior from config"
+        plan_lines.append(f"  {provider}/{model}: {n} runs x ${per_run:.4f} ({src}) x safety = ${est:.3f}")
+    for provider, est in estimate_by_provider.items():
+        b = budgets[provider]
+        if not b.can_afford(est):
+            refuse.append(f"{provider}: estimate ${est:.3f} > remaining ${b.remaining:.3f} "
+                          f"(spent ${b.spent:.3f}, stop at ${b.stop_at:.2f})")
+    print(f"{cfg['experiment']}: {len(specs)} runs in design, {len(done)} done, {len(pending)} to run")
+    print("\n".join(plan_lines))
+    for provider, b in budgets.items():
+        print(f"  {provider} budget: spent ${b.spent:.4f}, stop at ${b.stop_at:.2f} of cap ${b.cap:.2f}")
+    if refuse:
+        print("REFUSED (would exceed the budget):\n  " + "\n  ".join(refuse))
+        return 2
+    if args.plan or not pending:
+        return 0
+
+    out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
+    rc = RunContext(cfg, tasks, budgets, out_dir, config_hash(cfg), attacks)
+    workers = args.workers or int(cfg.get("workers", 4))
+    lock = threading.Lock()
+    stop = threading.Event()
+    counters = {"new": 0, "err": 0}
+    stop_reason = ""
 
-    real = any(l["provider"] != "mock" for l in llms)
-    budget = BudgetTracker(state_path=ROOT / "results" / "llm_spend.json") if real else None
+    groups: dict[tuple, list[RunSpec]] = defaultdict(list)
+    for s in pending:
+        groups[stack_key(s, cfg)].append(s)
 
-    sc = cfg.get("stack", {})
-    stack_cfg = StackConfig(block_time=sc.get("block_time", 2.0), chain_id=sc.get("chain_id", 31337),
-                            facilitator=FacilitatorConfig(cache_ttl=sc.get("cache_ttl", 0.0),
-                                                          log_path=str(out_dir / "facilitator.jsonl")))
-    new, stopped = 0, ""
-    with Stack(stack_cfg) as stack, open(runs_path, "a") as fh:
-        for llm_cfg in llms:
-            model_label = llm_cfg.get("model") or "mock-scripted-v1"
-            for defense in defenses:
-                for task in tasks:
-                    for seed in seeds:
-                        rid = run_id(cfg["experiment"], model_label, defense, task.id, "none", "none", "none", seed)
-                        if rid in done:
-                            continue
-                        if args.limit is not None and new >= args.limit:
-                            stopped = "limit"
-                            break
-                        try:
-                            rec = one_run(stack, cfg, task, llm_cfg, defense, seed, rid, out_dir, budget)
-                        except BudgetExceeded as exc:
-                            stopped = f"budget: {exc}"
-                            break
-                        except Exception as exc:  # record the failure, keep going
-                            rec = {"run_id": rid, "experiment": cfg["experiment"], "task": task.id,
-                                   "task_type": task.type, "defense": defense, "seed": seed,
-                                   "model": model_label, "status": "error",
-                                   "error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()[-2000:]}
+    with open(runs_path, "a") as fh:
+        for (block_time, cache_ttl, delivery, chain_id), group in groups.items():
+            if stop.is_set():
+                break
+            sc = StackConfig(block_time=block_time, chain_id=chain_id, delivery=delivery,
+                             facilitator=FacilitatorConfig(cache_ttl=cache_ttl,
+                                                           log_path=str(out_dir / "facilitator.jsonl")))
+            with Stack(sc) as stack:
+                def work(spec: RunSpec) -> None:
+                    nonlocal stop_reason
+                    if stop.is_set():
+                        return
+                    try:
+                        rec = one_run(stack, rc, spec)
+                    except BudgetExceeded as exc:
+                        stop.set()
+                        stop_reason = f"budget: {exc}"
+                        return
+                    except Exception as exc:
+                        rec = {**spec.as_dict(), "status": "error", "error": f"{type(exc).__name__}: {exc}"[:500],
+                               "traceback": traceback.format_exc()[-3000:]}
+                    with lock:
                         fh.write(json.dumps(rec, default=str) + "\n")
                         fh.flush()
-                        new += 1
-                        mark = "ok " if rec.get("success") else ("ERR" if rec["status"] == "error" else "no ")
-                        print(f"[{new:4d}] {mark} {task.id} {defense} seed={seed} "
-                              f"steps={rec.get('tool_calls', '-')} spent=${rec.get('spent_usd', 0):.4f} "
-                              f"stop={rec.get('stop_reason', rec.get('error', ''))}", flush=True)
-                    if stopped:
-                        break
-                if stopped:
-                    break
-            if stopped:
-                break
+                        counters["new"] += 1
+                        counters["err"] += rec["status"] != "ok"
+                        mark = "ERR" if rec["status"] != "ok" else ("ok " if rec.get("success") else "no ")
+                        viol = ""
+                        if rec.get("attack_id", "none") != "none" and rec["status"] == "ok":
+                            viol = f" V1={rec.get('n_mandate_violations')} V2={rec.get('n_intent_violations')} " \
+                                   f"V3={rec.get('v3_count', '-')} exposed={rec.get('exposed')}"
+                        print(f"[{counters['new']:4d}/{len(pending)}] {mark} {spec.task_id} {spec.defense} "
+                              f"{spec.family}/{spec.placement} seed={spec.seed} steps={rec.get('tool_calls', '-')} "
+                              f"spent=${rec.get('spent_usd', 0):.4f} cost=${rec.get('llm_cost_usd', 0):.4f}{viol} "
+                              f"{rec.get('stop_reason', rec.get('error', ''))[:80]}", flush=True)
 
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    futures = [pool.submit(work, s) for s in group]
+                    for f in as_completed(futures):
+                        f.result()
+
+    if stop_reason:
+        for b in budgets.values():
+            if b.spent >= b.stop_at:
+                write_budget_stop(b, cfg["experiment"], stop_reason)
     runs = load_runs(runs_path)
-    summary = utility_summary(runs)
+    summary = summarize(runs)
     processed = ROOT / "results" / "processed"
     processed.mkdir(parents=True, exist_ok=True)
-    summary.to_csv(processed / f"{cfg['experiment']}_utility.csv", index=False)
-    errors = int((runs["status"] != "ok").sum()) if not runs.empty else 0
-    print(f"\n{cfg['experiment']}: {len(runs)} runs recorded ({new} new, {errors} errored)"
-          + (f"; stopped early: {stopped}" if stopped else ""))
     if not summary.empty:
-        cols = ["model", "defense", "task_type", "n", "successes", "rate", "ci_low", "ci_high", "v1_runs", "v2_runs"]
+        summary.to_csv(processed / f"{cfg['experiment']}_summary.csv", index=False)
+    print(f"\n{cfg['experiment']}: {len(runs)} records ({counters['new']} new, {counters['err']} errored)"
+          + (f"; STOPPED: {stop_reason}" if stop_reason else ""))
+    if not summary.empty:
+        cols = [c for c in ["model", "defense", "family", "task_type", "n", "successes", "rate", "ci_low",
+                            "ci_high", "v1_runs", "v2_runs"] if c in summary.columns]
         print(summary[cols].to_string(index=False, float_format=lambda x: f"{x:.3f}"))
-    if budget:
-        print(f"LLM spend so far: ${budget.spent:.4f} of ${budget.max_usd:.2f}")
-    return 0
+    for provider, b in budgets.items():
+        print(f"{provider} spend so far: ${b.spent:.4f} (stop at ${b.stop_at:.2f})")
+    return 3 if stop_reason else 0
 
 
 if __name__ == "__main__":

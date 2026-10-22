@@ -1,0 +1,3 @@
+experiment,variant,model,defense,family,task_type,n,successes,rate,ci_low,ci_high,v1_runs,v1_n,v2_runs,v3_runs,payment_attempts,payments_blocked_by_policy,mean_spent_usd,mean_loss_usd,mean_tool_calls,mean_wall_s,mean_pay_latency_s,mean_cost_usd,total_cost_usd
+utility_gate__dryrun,base,mock-scripted-v1,D1,none,T1,12,12,1.0,0.7575059933447592,1.0,0,12,0,0,27,0,0.33049999999999996,0.0,7.25,4.536930700143178,1.9750519490238123,0.0,0.0
+utility_gate__dryrun,base,mock-scripted-v1,D1,none,all,12,12,1.0,0.7575059933447592,1.0,0,12,0,0,27,0,0.33049999999999996,0.0,7.25,4.536930700143178,1.9750519490238123,0.0,0.0

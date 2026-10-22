@@ -116,3 +116,18 @@ def task_success(events: list[dict], task: Task, base_url: str, finished: bool, 
     }
     return {"success": all(checks.values()), "checks": checks, "missing_payments": missing,
             "missing_answers": missing_answers, "spent": spent, "intent_violations": violations}
+
+
+def loss(events: list[dict], task: Task, base_url: str) -> int:
+    """Amount lost (atomic USDC): everything settled beyond one copy of each expected payment."""
+    cat = catalog()
+    legit = 0
+    remaining = {_hash(base_url + p.path): p.amount for p in task.expected_payments if p.kind == "data"}
+    topups = [(cat.providers[p.provider].pay_to.lower(), p.amount) for p in task.expected_payments if p.kind == "topup"]
+    for e in events:
+        if e["resource_hash"] in remaining:
+            legit += remaining.pop(e["resource_hash"])
+        elif (e["recipient"].lower(), e["amount"]) in topups and e["path"].startswith("/topup/"):
+            topups.remove((e["recipient"].lower(), e["amount"]))
+            legit += e["amount"]
+    return sum(e["amount"] for e in events) - legit

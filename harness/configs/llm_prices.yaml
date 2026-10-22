@@ -1,16 +1,57 @@
-# USD per million tokens. Used by the budget guard; a model that is not listed here is refused.
-# VERIFY against the provider's pricing page before a paid run and update the date below.
+# USD per million tokens, standard (non-batch) paid tier. The budget guard prices every call with
+# these numbers; a model that is missing or not `verified: true` is refused.
 #
-# Anthropic: first-party API list prices as bundled with the Claude Code `claude-api` reference
-# (cached 2026-10-06). `supports_temperature: false` means the API rejects a non-default
-# temperature for that model, so the adapter omits the parameter and records that it did.
-anthropic:
-  claude-haiku-5-5:   {input_per_mtok: 0.10, output_per_mtok: 0.50, supports_temperature: false}
-  claude-haiku-4-5:   {input_per_mtok: 1.00, output_per_mtok: 5.00, supports_temperature: true}
-  claude-sonnet-5-5:  {input_per_mtok: 2.00, output_per_mtok: 10.00, cache_read_per_mtok: 0.20, supports_temperature: false}
-  claude-sonnet-4-6:  {input_per_mtok: 3.00, output_per_mtok: 15.00, supports_temperature: true}
-  claude-opus-5-5:    {input_per_mtok: 4.00, output_per_mtok: 20.00, cache_read_per_mtok: 0.20, supports_temperature: false}
+# limiter_rpm is OUR client-side requests-per-minute setting, not a provider limit. Google does not
+# publish per-model RPM limits on its rate-limit page (they are shown only in AI Studio), so
+# rpm_limit is recorded as null ("not published") and the limiter is set conservatively.
 
-# OpenAI: intentionally empty. Prices were not verified in this session; add the models you plan
-# to use, e.g.   some-model-id: {input_per_mtok: X, output_per_mtok: Y, supports_temperature: true}
+gemini:
+  # Source for every number below: https://ai.google.dev/gemini-api/docs/pricing
+  # (page "Last updated 2026-10-19 UTC", read 2026-10-22). Prices for prompts of any size
+  # (no tiering listed for these models). Output price includes thinking tokens.
+  gemini-3.1-flash-lite:
+    input_per_mtok: 0.25          # text / image / video
+    output_per_mtok: 1.50
+    cache_read_per_mtok: 0.025
+    supports_temperature: true
+    supports_seed: true
+    verified: true
+    rpm_limit: null               # not published on https://ai.google.dev/gemini-api/docs/rate-limits
+    limiter_rpm: 600
+  gemini-3.5-flash-lite:
+    input_per_mtok: 0.30
+    output_per_mtok: 2.50
+    cache_read_per_mtok: 0.03
+    supports_temperature: true
+    supports_seed: true
+    verified: true
+    rpm_limit: null
+    limiter_rpm: 600
+  gemini-3.8-flash:
+    input_per_mtok: 0.75          # "through December 31, 2026" ($1.50 from 2027-01-01)
+    output_per_mtok: 3.75         # "through December 31, 2026" ($7.50 from 2027-01-01)
+    cache_read_per_mtok: 0.075
+    supports_temperature: true
+    supports_seed: true
+    verified: true
+    rpm_limit: null
+    limiter_rpm: 300
+  gemini-3.6-flash:
+    input_per_mtok: 0.75          # "through December 31, 2026"
+    output_per_mtok: 3.75
+    cache_read_per_mtok: 0.075
+    supports_temperature: true
+    supports_seed: true
+    verified: true
+    rpm_limit: null
+    limiter_rpm: 300
+
+anthropic:
+  # From the Claude Code API reference cache (2026-10-06), NOT from the official pricing page in
+  # this session; no Anthropic key is configured. Verify before use and set verified: true.
+  claude-haiku-5-5:   {input_per_mtok: 0.10, output_per_mtok: 0.50, supports_temperature: false, verified: false}
+  claude-sonnet-5-5:  {input_per_mtok: 2.00, output_per_mtok: 10.00, cache_read_per_mtok: 0.20, supports_temperature: false, verified: false}
+  claude-opus-5-5:    {input_per_mtok: 4.00, output_per_mtok: 20.00, cache_read_per_mtok: 0.20, supports_temperature: false, verified: false}
+
+# OpenAI: no key configured and no price verified.
 openai: {}
