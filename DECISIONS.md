@@ -176,3 +176,39 @@ Choices made where the brief left room, with the reason. Newest phase last.
     V2 and are measured, not hidden.
 54. **D0, D1 and D3 are compared on the same mandate looseness** (cap 5 x task budget, all
     merchants allowed); D0 has no mandate at all.
+
+## Phase 6-7: experiments
+
+55. **Pilots**: the E2 pilot ran 4 runs per (family, defense) cell on the development split
+    (60 runs, 11% of the main grid) to measure cost ($0.005 per run) and check the plumbing; no
+    prompt or payload was changed after it. Other experiments use their own small pilots or the
+    measured E2 cost.
+56. **E1 is reduced from 10 to 3 seeds per (task, defense)** (360 runs) because of the $15 cap;
+    the utility gate already gives 72 runs for D1.
+57. **E3 is split** into (a) a scripted attacker (no LLM) over the full grid cache TTL {0,1,5,30} x
+    block time {1,2,4} x facilitator tip {equal, high}, 30 trials each, merchant delivering after
+    /verify, plus a cautious-merchant contrast (delivery after settlement, TTL 30, 2 s blocks); and
+    (b) the LLM agent with F4 payloads at 2 s blocks for TTL 0, TTL 30, and TTL 0 with a high tip,
+    D1 and D3, 36 runs each. Running the LLM over the whole 4 x 3 x 2 grid (720+ runs) would not fit
+    the budget and adds little: the window is a property of the chain, the facilitator and the
+    merchant, not of the model.
+58. **The scripted grid ran alone on the machine** (no LLM runs in parallel) because its outputs
+    depend on timing.
+59. **Known artifact in E3 scripted**: in optimistic-delivery mode the merchant starts /settle in a
+    background thread with a shared HTTP client; 3 of these calls failed with "connection reset"
+    during the grid, so 3 deliveries were never settled for a transport reason, not because of the
+    revoke, and are counted among the merchant's unpaid deliveries (out of several thousand). The
+    merchant was changed afterwards to retry such calls; the grid was not rerun.
+60. **E7 L1 data fee**: the L1 component is not measured on mainnet. The Base Sepolia
+    GasPriceOracle (read-only `eth_call`, testnet) gives, for our exact signed transactions, the
+    Fjord estimated size and the fee at Sepolia prices; USD figures use those sizes with assumed
+    L1 base/blob fees and the Base Sepolia scalars. L2 execution gas is measured on Anvil (same
+    EVM, same bytecode). ETH price from CoinGecko at the time of measurement; L2 gas prices are
+    labelled low/base/high assumptions.
+61. **Card baseline**: Stripe US list price 2.9% + $0.30 per successful domestic card payment
+    (stripe.com/pricing, US). The direct page fetch was geo-redirected to the German page (1.5% +
+    EUR 0.25 for EEA cards), so the US number was confirmed through a search of the official page.
+    Card rails are modeled, not measured.
+62. **Stage F**: no funded testnet key existed. A throwaway key was generated into `.env`; only its
+    address is in STATUS.md. `harness/stage_f.py` was tested end to end against a local Anvil with
+    Base Sepolia's chain id; the real Base Sepolia run waits for faucet funding.

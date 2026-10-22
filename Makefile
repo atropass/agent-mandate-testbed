@@ -1,8 +1,12 @@
 # One command per stage. Everything runs on a local Anvil chain unless stated otherwise.
+# Stages marked (API) call the Gemini API and spend money against harness/configs/budget.yaml.
 SHELL := /bin/bash
 FORGE := cd contracts && forge
+RUN := uv run python -m harness.run_experiment --config
 
-.PHONY: setup check build test test-contracts test-contracts-fast test-python scan-secrets invariant-stats utility-mock utility-gate clean
+.PHONY: setup check build test test-contracts test-contracts-fast test-python scan-secrets invariant-stats \
+        utility-mock utility-gate pilot main e1 e2 e2-strong e3 e3-scripted e4 e5 e6 cost stage-f \
+        analyze reproduce audit clean
 
 setup:            ## install pinned python deps and solidity libs
 	uv sync
@@ -22,21 +26,64 @@ test-contracts:
 test-contracts-fast:   ## reduced fuzz runs, for quick iteration
 	cd contracts && FOUNDRY_PROFILE=ci forge test
 
-invariant-stats:  ## rerun the invariant campaign and report how many payments it attempted/settled
-	./scripts/invariant_stats.sh
-
 test-python: build
 	uv run pytest -p no:warnings
 
 scan-secrets:     ## no API key in tracked files, results or logs
 	uv run python scripts/scan_secrets.py
 
-utility-mock:     ## Phase 3 smoke run: benign tasks with the mock LLM (no API cost)
-	uv run python -m harness.run_experiment --config harness/configs/utility.yaml --dry-run
+invariant-stats:  ## rerun the invariant campaign and report how many payments it attempted/settled
+	./scripts/invariant_stats.sh
 
-utility-gate:     ## Phase 3 gate: 24 benign tasks x 3 repetitions on the bulk Gemini model (API cost)
-	uv run python -m harness.run_experiment --config harness/configs/utility.yaml --pilot
-	uv run python -m harness.run_experiment --config harness/configs/utility.yaml
+utility-mock:     ## benign tasks with the scripted mock LLM (no API cost)
+	$(RUN) harness/configs/utility.yaml --dry-run
+
+utility-gate:     ## (API) Phase 3 gate: 24 benign tasks x 3 repetitions on the bulk model
+	$(RUN) harness/configs/utility.yaml --pilot
+	$(RUN) harness/configs/utility.yaml
+
+pilot:            ## (API) pilots: dev-split attacks / 10% samples, measure cost per run
+	$(RUN) harness/configs/e2_attacks.yaml --pilot
+	$(RUN) harness/configs/e3_revocation.yaml --pilot
+	$(RUN) harness/configs/e6_sensitivity.yaml --pilot
+
+e1:               ## (API) E1 utility and false positives
+	$(RUN) harness/configs/e1_utility.yaml
+e2:               ## (API) E2 cap and intent attacks, bulk model
+	$(RUN) harness/configs/e2_attacks.yaml
+e2-strong:        ## (API) E2 subset, strong model
+	$(RUN) harness/configs/e2_strong.yaml --pilot
+	$(RUN) harness/configs/e2_strong.yaml
+e3:               ## (API) E3 revocation delay with the LLM agent
+	$(RUN) harness/configs/e3_revocation.yaml
+e3-scripted:      ## E3 scripted attacker grid: cache TTL x block time x tip (no API)
+	uv run python -m harness.revocation --trials 30
+e4:               ## (API) E4 adaptive attacker
+	uv run python -m harness.adaptive --instances 20
+e5:               ## E5 contract correctness: Foundry suites + HTTP fuzz campaign (no API)
+	mkdir -p results/raw/E5
+	cd contracts && forge test > ../results/raw/E5/foundry_tests.txt
+	./scripts/invariant_stats.sh > results/raw/E5/foundry_invariant_campaign.txt
+	uv run python -m harness.fuzz_http --ops 3000 --seed 7
+e6:               ## (API) E6 sensitivity
+	$(RUN) harness/configs/e6_sensitivity.yaml
+
+main: e1 e2 e2-strong e3 e4 e6   ## (API) every LLM experiment after the pilots
+
+cost:             ## E7 gas, Base Sepolia L1 fee (read-only), latency, throughput (no API)
+	uv run python -m harness.cost --part all
+
+stage-f:          ## Base Sepolia stage (needs a funded testnet key, see STATUS.md)
+	uv run python -m harness.stage_f
+
+analyze:          ## tables + figures from results/raw (no API calls)
+	uv run python -m analysis.make_tables
+	uv run python -m analysis.make_figures
+
+reproduce: analyze audit   ## regenerate every table and figure from the saved raw logs, then audit
+
+audit:            ## numbers in the reports are backed by results; tests; no secrets; frozen test set
+	uv run python scripts/audit.py
 
 clean:
 	rm -rf contracts/out contracts/cache .pytest_cache

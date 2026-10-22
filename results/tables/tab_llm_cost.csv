@@ -1,0 +1,6 @@
+provider,model,phase,calls,cost_usd,input_tokens,output_tokens
+gemini,gemini-3.1-flash-lite,E2,3182,2.4993,8707010,173330
+gemini,gemini-3.1-flash-lite,E2 (pilot),381,0.3060,1063690,19826
+gemini,gemini-3.1-flash-lite,utility_gate,441,0.3410,1170454,23200
+gemini,gemini-3.1-flash-lite,utility_gate (pilot),34,0.0258,89023,1929
+all,,TOTAL,4038,3.1720,11030177,218285

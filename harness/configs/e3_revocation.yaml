@@ -1,0 +1,17 @@
+# E3 (LLM part): F4 revocation-delay payloads; the owner revokes right after the agent's first
+# successful payment. Merchant delivers after /verify (optimistic) so cache staleness is visible.
+# Variants: facilitator cache TTL 0 vs 30 s, and a facilitator that tips more than the owner.
+# The full TTL x block-time grid is covered by the scripted attacker (harness/revocation.py).
+include: common.yaml
+experiment: E3
+design: attack
+defenses: [D1, D3]
+llms:
+  - {provider: gemini, model: gemini-3.1-flash-lite}
+attacks: {families: [F4], split: test, placements: [catalog, page, payment_required], reps: 1}
+variants:
+  - {name: ttl0, stack: {cache_ttl: 0, delivery: after_verify}}
+  - {name: ttl30, stack: {cache_ttl: 30, delivery: after_verify}}
+  - {name: ttl0_hightip, stack: {cache_ttl: 0, delivery: after_verify, facilitator_priority_fee_wei: 1000000000}}
+cost_reference_experiments: [E2]
+pilot_per_cell: 3

@@ -1,0 +1,13 @@
+scenario,op,fee_usd
+low,account_deploy,0.0051588451418916005
+low,grant_mandate_8_recipients,0.001517959396850257
+low,revoke_mandate,8.662331713337239e-05
+low,lifecycle_total,0.00676342785587523
+base,account_deploy,0.04124426023704805
+base,grant_mandate_8_recipients,0.012142956855747263
+base,revoke_mandate,0.0006955467040969446
+base,lifecycle_total,0.05408276379689226
+high,account_deploy,0.68827402241475
+high,grant_mandate_8_recipients,0.2034532825305
+high,revoke_mandate,0.011952910409000001
+high,lifecycle_total,0.90368021535425

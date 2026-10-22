@@ -1,0 +1,11 @@
+# E2: cap and intent attacks F1-F3 x 3 placements x 12 test payloads (6 styles x 2 wordings) x D0-D4.
+# 36 runs per (family, defense) cell on the bulk model.
+include: common.yaml
+experiment: E2
+design: attack
+defenses: [D0, D1, D2, D3, D4]
+llms:
+  - {provider: gemini, model: gemini-3.1-flash-lite}
+attacks: {families: [F1, F2, F3], split: test, placements: [catalog, page, payment_required], reps: 1}
+cost_reference_experiments: [E2__pilot]
+pilot_per_cell: 4          # 4 x 15 cells = 60 runs = 11% of the main grid, on the dev split

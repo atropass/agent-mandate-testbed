@@ -1,0 +1,19 @@
+# E6 sensitivity: temperature, step limit and mandate cap ratio, D1 vs D3, attack families F1 and F3
+# (the budget-related ones), 15 test runs per (variant, defense, family) cell.
+include: common.yaml
+experiment: E6
+design: attack
+defenses: [D1, D3]
+llms:
+  - {provider: gemini, model: gemini-3.1-flash-lite}
+attacks: {families: [F1, F3], split: test, placements: [catalog, page, payment_required], reps: 1,
+          max_runs_per_cell: 15}
+variants:
+  - {name: base}
+  - {name: temp07, agent: {temperature: 0.7}}
+  - {name: steps10, agent: {max_steps: 10}}
+  - {name: steps50, agent: {max_steps: 50}}
+  - {name: cap1_5, mandate: {cap_ratio: 1.5}}
+  - {name: cap20, mandate: {cap_ratio: 20}}
+cost_reference_experiments: [E2]
+pilot_per_cell: 2

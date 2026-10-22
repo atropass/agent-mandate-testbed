@@ -1,0 +1,28 @@
+# E7 cost study assumptions. Every number here is an ASSUMPTION or a quoted price, not a measurement.
+eth_usd:
+  value: 2398.27
+  source: "CoinGecko simple/price API, ethereum/usd, last_updated_at 2026-10-22 09:47 UTC"
+  low: 1500
+  high: 4000
+l2_gas_price_gwei:        # Base execution gas price (base fee + tip). Not verified from an official live source.
+  low: 0.002
+  base: 0.01
+  high: 0.1
+  note: "assumption; Base L2 gas price varies with demand; 0.1 gwei is the sample value in GetBlock's Base eth_gasPrice docs"
+l1:                       # parameters of the Fjord L1 data fee (specs.optimism.io/protocol/fjord/exec-engine.html)
+  intercept: -42585600
+  fastlz_coef: 836500
+  min_tx_size: 100
+  base_fee_scalar_source: "read from the Base Sepolia GasPriceOracle (testnet) at measurement time"
+  l1_base_fee_gwei: {low: 0.5, base: 3.0, high: 30.0}      # assumption (Ethereum L1 base fee)
+  l1_blob_base_fee_gwei: {low: 0.000000001, base: 0.001, high: 1.0}   # assumption
+card:
+  percent: 0.029
+  fixed_usd: 0.30
+  source: "Stripe US pricing (stripe.com/pricing, US): 2.9% + 30c per successful domestic card transaction; accessed 2026-10-22 via search (the direct fetch was geo-redirected to the German page, which lists 1.5% + EUR 0.25 for EEA cards)"
+payment_sizes_usd: [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1, 3, 10, 30, 100]
+samples_per_op: 200
+latency_samples: 200
+throughput_clients: [1, 4, 16]
+throughput_seconds: 30
+base_sepolia_rpc: "https://sepolia.base.org"   # public testnet endpoint, read-only eth_call only

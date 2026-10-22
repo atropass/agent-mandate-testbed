@@ -1,0 +1,7 @@
+stage,n,p50_s,p95_s,p99_s,mean_s
+sign payment (EIP-712),200,0.004,0.005,0.007,0.004
+402 quote round trip,200,0.002,0.003,0.012,0.003
+facilitator /verify,200,0.034,0.039,0.058,0.033
+settlement tx -> 1 confirmation,200,1.946,1.971,1.978,1.944
+facilitator /settle total,200,1.952,1.977,1.984,1.950
+end-to-end pay(),200,2.001,2.018,2.025,2.000

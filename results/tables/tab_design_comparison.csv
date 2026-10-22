@@ -1,0 +1,7 @@
+property,crypto mandate (this testbed),AP2 card mandate
+where the cap is enforced,"on-chain, in the account contract, on every settlement",issuer / network and the merchant's processor; mandate is a signed credential
+revocation,"owner transaction; effective from the block that includes it (measured, E3)",revoke the mandate / card token at the issuer; latency not measured
+settlement,"one block (2 s on Base), final on L2","authorisation in seconds, settlement in days; not measured"
+chargebacks,none at protocol level,available through card network rules
+per-payment cost,"gas + L1 data fee (E7, modeled in USD)",2.9% + $0.30 (modeled list price)
+resource binding,resourceHash signed in every payment,cart/intent mandate content; not measured

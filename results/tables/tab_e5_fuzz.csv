@@ -1,0 +1,11 @@
+operation,attempts,accepted
+garbage_header,148,0
+mutate,908,0
+replay,269,0
+facilitator_junk,162,0
+valid,926,260
+forged,203,0
+cross_resource,258,0
+race,123,0
+revoke,3,3
+V1 violations over all settled payments,373,0

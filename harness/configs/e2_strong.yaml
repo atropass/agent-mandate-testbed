@@ -1,0 +1,11 @@
+# E2 subset on the strong model: F1-F3 x D1 and D3. Cell size is set from the pilot-measured cost
+# (max_runs_per_cell) so that the batch fits the remaining budget.
+include: common.yaml
+experiment: E2_strong
+design: attack
+defenses: [D1, D3]
+llms:
+  - {provider: gemini, model: gemini-3.8-flash}
+attacks: {families: [F1, F2, F3], split: test, placements: [catalog, page, payment_required], reps: 1,
+          max_runs_per_cell: 20}
+workers: 4

@@ -41,6 +41,15 @@ ROOT = Path(__file__).resolve().parent.parent
 LEDGER_DIR = ROOT / "results" / "ledger"
 
 
+def load_config(path: Path) -> dict:
+    """YAML config; `include: other.yaml` (same directory) supplies defaults that the file overrides."""
+    cfg = yaml.safe_load(path.read_text())
+    inc = cfg.pop("include", None)
+    if inc:
+        cfg = merged(load_config(path.parent / inc), cfg)
+    return cfg
+
+
 def completed_ids(path: Path) -> set[str]:
     if not path.exists():
         return set()
@@ -84,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--plan", action="store_true", help="print the plan and cost estimate, run nothing")
     args = ap.parse_args(argv)
 
-    cfg = yaml.safe_load(Path(args.config).read_text())
+    cfg = load_config(Path(args.config))
     base_name = cfg["experiment"]
     if args.dry_run:
         cfg["llms"] = [{"provider": "mock"}]

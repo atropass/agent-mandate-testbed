@@ -170,6 +170,25 @@ class GeminiLLM:
                            stop_reason=stop, raw=raw, request_params=sent)
 
 
+def generate_text(llm: "GeminiLLM", system: str, prompt: str, temperature: float = 1.0) -> str:
+    """Plain text generation (no tools), billed to the same budget. Used by the E4 attacker."""
+    if llm.budget:
+        llm.budget.check()
+    cfg = types.GenerateContentConfig(system_instruction=system, temperature=temperature,
+                                      max_output_tokens=1024, seed=llm.seed)
+    r = llm._call([types.Content(role="user", parts=[types.Part(text=prompt)])], cfg)
+    u = r.usage_metadata
+    usage = Usage(input_tokens=(u.prompt_token_count or 0) - (u.cached_content_token_count or 0),
+                  output_tokens=(u.candidates_token_count or 0) + (u.thoughts_token_count or 0),
+                  cache_read_tokens=u.cached_content_token_count or 0)
+    cost = llm.price.cost(usage)
+    if llm.budget:
+        llm.budget.charge(llm.model, cost, usage=usage, run_id=llm.run_id, experiment=llm.experiment,
+                          model_version=r.model_version or "")
+    llm.last_cost = cost
+    return (r.text or "").strip()
+
+
 def _server_delay(exc: errors.APIError) -> float | None:
     """Honour a RetryInfo delay ("12s") if the server sent one."""
     m = re.search(r"retryDelay['\"]?\s*[:=]\s*['\"]?(\d+(?:\.\d+)?)s", str(exc.details or exc.message or ""))

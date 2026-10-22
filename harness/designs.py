@@ -23,15 +23,15 @@ def variants(cfg: dict) -> list[tuple[str, dict]]:
     return [(v["name"], {k: val for k, val in v.items() if k != "name"}) for v in vs]
 
 
-def pilot_sample(specs: list[RunSpec]) -> list[RunSpec]:
-    """Deterministic ~10% sample that keeps at least one run per (model, defense, family, variant) cell."""
+def pilot_sample(specs: list[RunSpec], per_cell: int | None = None) -> list[RunSpec]:
+    """Deterministic sample: `per_cell` runs per (model, defense, family, variant) cell, or ~10%."""
     cells: dict[tuple, list[RunSpec]] = {}
     for s in specs:
         cells.setdefault((s.model, s.defense, s.family, s.variant), []).append(s)
     out = []
     for cell in cells.values():
         cell = sorted(cell, key=lambda s: s.run_id)
-        k = max(1, round(len(cell) * PILOT_FRACTION))
+        k = per_cell or max(1, round(len(cell) * PILOT_FRACTION))
         out += cell[:k]
     return out
 
@@ -46,10 +46,8 @@ def build_specs(cfg: dict, tasks: dict, pilot: bool = False):
         specs, attacks = attack_specs(cfg, tasks, pilot=pilot)
     else:
         raise ValueError(f"unknown design {design}")
-    if pilot and design == "benign":
-        specs = pilot_sample(specs)
-    elif pilot:
-        specs = pilot_sample(specs)
+    if pilot:
+        specs = pilot_sample(specs, cfg.get("pilot_per_cell"))
     return specs, attacks
 
 

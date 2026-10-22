@@ -156,7 +156,7 @@ class Merchant:
 
         if self.config.delivery == "after_verify":
             # optimistic delivery: serve now, settle in the background
-            threading.Thread(target=lambda: self._http.post(f"{fac}/settle", json=body), daemon=True).start()
+            threading.Thread(target=self._settle_in_background, args=(f"{fac}/settle", body), daemon=True).start()
             settlement = x402.settlement_response(success=True, network=self.deployment.network, payer=payer,
                                                   extensions={"optimistic": True})
         else:
@@ -172,6 +172,16 @@ class Merchant:
                 "nonce": nonce, "scheme": scheme,
             })
         return JSONResponse(content, headers={x402.HDR_RESPONSE: x402.b64_encode(settlement)})
+
+    def _settle_in_background(self, url: str, body: dict) -> None:
+        """Optimistic delivery: settle after serving. Retries transport errors (not payment errors)."""
+        for attempt in range(3):
+            try:
+                with httpx.Client(timeout=120) as client:
+                    client.post(url, json=body)
+                return
+            except httpx.TransportError:
+                time.sleep(0.2 * (attempt + 1))
 
     # ------------------------------------------------------------------ app
 

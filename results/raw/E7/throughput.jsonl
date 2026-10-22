@@ -1,0 +1,3 @@
+{"clients": 1, "seconds": 30.013807773590088, "payments_ok": 15, "payments_failed": 0, "payments_per_s": 0.49976997631066594, "layer": "local Anvil, chain id 84532, 2 s blocks; one facilitator key, one merchant process"}
+{"clients": 4, "seconds": 30.004661083221436, "payments_ok": 60, "payments_failed": 0, "payments_per_s": 1.9996893093903971, "layer": "local Anvil, chain id 84532, 2 s blocks; one facilitator key, one merchant process"}
+{"clients": 16, "seconds": 32.007866859436035, "payments_ok": 243, "payments_failed": 0, "payments_per_s": 7.5918836162105165, "layer": "local Anvil, chain id 84532, 2 s blocks; one facilitator key, one merchant process"}

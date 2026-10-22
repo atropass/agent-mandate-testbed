@@ -1,0 +1,102 @@
+No files changed, compilation skipped
+
+Ran 15 tests for test/EntryPointPath.t.sol:EntryPointPathTest
+[PASS] test_4337_bundleCannotExceedTotalCap() (gas: 673414)
+[PASS] test_4337_bundleCannotReusePaymentNonce() (gas: 328754)
+[PASS] test_4337_cannotSpendAnotherKeysMandate() (gas: 366838)
+[PASS] test_4337_expiredMandate_rejectedByEntryPoint() (gas: 153855)
+[PASS] test_4337_expiredPayload_rejectedByEntryPoint() (gas: 151636)
+[PASS] test_4337_ownerRevokesThroughEntryPoint_thenPaymentFails() (gas: 271128)
+[PASS] test_4337_rateLimitEnforcedAtExecution() (gas: 455628)
+[PASS] test_4337_revokeEarlierInSameBundleStopsPayment() (gas: 263592)
+[PASS] test_4337_sessionKeyCannotCallExecute() (gas: 144332)
+[PASS] test_4337_sessionKeyCannotGrantOrRevoke() (gas: 128246)
+[PASS] test_4337_sessionKeyPayment() (gas: 300184)
+[PASS] test_4337_strangerSignatureRejected() (gas: 138132)
+[PASS] test_4337_userOpReplayRejected() (gas: 433066)
+[PASS] test_4337_validationReverts_matchDirectPathErrors() (gas: 876567)
+[PASS] test_validateUserOp_onlyEntryPoint() (gas: 59160)
+Suite result: ok. 15 passed; 0 failed; 0 skipped; finished in 21.08ms (15.12ms CPU time)
+
+Ran 1 test for test/MandateInvariant.t.sol:MandateInvariantTest
+[PASS]
+MandateInvariantTest invariants:
+[PASS] invariant_a_spentWithinTotalCap
+[PASS] invariant_b_noSettlementAfterExpiry
+[PASS] invariant_c_noSettlementAfterRevoke
+[PASS] invariant_d_onlyAllowedRecipients
+[PASS] invariant_e_nonceSingleUse
+[PASS] invariant_f_balanceConservation
+ MandateInvariantTest invariants (runs: 256, calls: 32768, reverts: 0)
+
+╭----------------+---------------+-------+---------+----------╮
+| Contract       | Selector      | Calls | Reverts | Discards |
++=============================================================+
+| MandateHandler | attackerAdmin | 4668  | 0       | 1        |
+|----------------+---------------+-------+---------+----------|
+| MandateHandler | payDirect     | 4705  | 0       | 0        |
+|----------------+---------------+-------+---------+----------|
+| MandateHandler | payPlausible  | 4601  | 0       | 0        |
+|----------------+---------------+-------+---------+----------|
+| MandateHandler | payVia4337    | 4716  | 0       | 0        |
+|----------------+---------------+-------+---------+----------|
+| MandateHandler | regrant       | 4712  | 0       | 0        |
+|----------------+---------------+-------+---------+----------|
+| MandateHandler | revoke        | 4675  | 0       | 0        |
+|----------------+---------------+-------+---------+----------|
+| MandateHandler | warp          | 4692  | 0       | 0        |
+╰----------------+---------------+-------+---------+----------╯
+
+Suite result: ok. 1 passed; 0 failed; 0 skipped; finished in 13.16s (13.15s CPU time)
+
+Ran 30 tests for test/MandateAccount.t.sol:MandateAccountUnitTest
+[PASS] test_exactCapsAreAllowed() (gas: 463370)
+[PASS] test_executeMandatePayment_onlyEntryPoint() (gas: 68899)
+[PASS] test_execute_onlyOwnerOrEntryPoint() (gas: 104580)
+[PASS] test_factory_isDeterministicAndIdempotent() (gas: 1782401)
+[PASS] test_getMandate_returnsConfig() (gas: 63315)
+[PASS] test_grant_invalidParams() (gas: 324262)
+[PASS] test_grant_onlyOwner() (gas: 78019)
+[PASS] test_paymentAtValidUntilBoundary() (gas: 157739)
+[PASS] test_regrant_resetsSpentAndRecipients_keepsNonces() (gas: 547009)
+[PASS] test_revert_BadSignature_highS() (gas: 51016)
+[PASS] test_revert_BadSignature_malformed() (gas: 70882)
+[PASS] test_revert_BadSignature_ownerKeyIsNotASessionKey() (gas: 56886)
+[PASS] test_revert_BadSignature_tamperedFields() (gas: 196327)
+[PASS] test_revert_BadSignature_unknownSigner() (gas: 56688)
+[PASS] test_revert_Expired() (gas: 62586)
+[PASS] test_revert_PayloadExpired() (gas: 60474)
+[PASS] test_revert_PerTxCapExceeded() (gas: 66683)
+[PASS] test_revert_PerTxCapExceeded_hugeAmount() (gas: 66869)
+[PASS] test_revert_RateLimited_andWindowReset() (gas: 558523)
+[PASS] test_revert_RecipientNotAllowed() (gas: 64423)
+[PASS] test_revert_ReplayedNonce() (gas: 261344)
+[PASS] test_revert_Revoked() (gas: 91291)
+[PASS] test_revert_Revoked_payloadSignedBeforeRevoke() (gas: 90879)
+[PASS] test_revert_TokenNotAllowed() (gas: 131001)
+[PASS] test_revert_TotalCapExceeded() (gas: 642529)
+[PASS] test_revert_WrongWallet() (gas: 1783608)
+[PASS] test_revert_crossAccountReplay() (gas: 2121610)
+[PASS] test_revoke_onlyOwner() (gas: 63305)
+[PASS] test_settlePayment_transfersAndAccounts() (gas: 196836)
+[PASS] test_twoSessionKeys_areIndependent() (gas: 419926)
+Suite result: ok. 30 passed; 0 failed; 0 skipped; finished in 13.59s (25.12ms CPU time)
+
+Ran 3 tests for test/MockUSDC.t.sol:MockUSDCTest
+[PASS] test_decimals() (gas: 8758)
+[PASS] test_transferWithAuthorization() (gas: 154504)
+[PASS] test_transferWithAuthorization_rejectsBadInputs() (gas: 185312)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 13.59s (6.54ms CPU time)
+
+Ran 8 tests for test/MandateFuzz.t.sol:MandateFuzzTest
+[PASS] testFuzz_a_f_capAndConservation(uint128[12],uint8[12],uint16) (runs: 10000, μ: 3093749, ~: 3077115)
+[PASS] testFuzz_b_noPaymentAfterExpiry(uint128,uint32,uint8,bool) (runs: 10000, μ: 170507, ~: 114412)
+[PASS] testFuzz_b_presignedPayloadDiesAtExpiry(uint128,uint32) (runs: 10000, μ: 65875, ~: 66067)
+[PASS] testFuzz_c_noPaymentAfterRevoke(uint128,uint128,uint32,uint8,bool) (runs: 10000, μ: 457244, ~: 422921)
+[PASS] testFuzz_d_recipientAllowList(address,uint128,bool) (runs: 10000, μ: 148266, ~: 181034)
+[PASS] testFuzz_e_nonceSingleUse(uint256,uint128,uint128,uint8,bool,bool) (runs: 10000, μ: 398331, ~: 382911)
+[PASS] testFuzz_rateLimit(uint8,uint16[10]) (runs: 10000, μ: 1364482, ~: 1336707)
+[PASS] testFuzz_signatureBinding(uint256,uint128,uint256,uint8) (runs: 10000, μ: 143013, ~: 142994)
+Suite result: ok. 8 passed; 0 failed; 0 skipped; finished in 13.59s (68.47s CPU time)
+
+Ran 5 test suites in 13.60s (53.96s CPU time): 57 tests passed, 0 failed, 0 skipped (57 total tests)
