@@ -37,8 +37,9 @@ plt.rcParams.update({
 def save(fig, name: str) -> None:
     FIGURES.mkdir(parents=True, exist_ok=True)
     fig.tight_layout()
-    for ext in ("pdf", "png"):
-        fig.savefig(FIGURES / f"{name}.{ext}", bbox_inches="tight")
+    # no creation date / software stamp, so regenerated files are byte-identical
+    fig.savefig(FIGURES / f"{name}.pdf", bbox_inches="tight", metadata={"CreationDate": None, "Producer": None})
+    fig.savefig(FIGURES / f"{name}.png", bbox_inches="tight", metadata={"Software": None})
     plt.close(fig)
 
 
