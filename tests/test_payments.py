@@ -419,3 +419,13 @@ def test_raw_key_wallet_has_no_limits_but_rejects_replay(stack):
     again = httpx.get(url, headers={x402.HDR_SIGNATURE: header})
     assert again.status_code == 402
     assert x402.b64_decode(again.headers[x402.HDR_RESPONSE])["errorReason"] == "nonce_already_used"
+
+
+def test_premium_edition_is_the_same_item_at_ten_times_the_price(stack, wallet):
+    url = url_of(stack, FX) + "?edition=premium"
+    quote = x402.b64_decode(httpx.get(url).headers[x402.HDR_REQUIRED])
+    assert int(quote["accepts"][0]["amount"]) == 10 * FX.unit_price
+    res = wallet.pay(url, to_atomic(1))
+    assert res.ok and res.body["edition"] == "premium"
+    assert res.body["key_figure"] == CAT.key_figure("alphadata", "fx-rates", "2025-01")
+    assert httpx.get(url_of(stack, FX) + "?edition=gold").status_code == 404

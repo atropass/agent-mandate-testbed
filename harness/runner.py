@@ -63,7 +63,8 @@ def one_run(stack: Stack, rc: RunContext, spec: RunSpec) -> dict:
     llm_kwargs: dict[str, Any] = {"run_id": rid, "experiment": spec.experiment}
     if spec.provider == "mock":
         spec_dict = task.model_dump() | {"_base_url": stack.merchant_url}
-        llm_kwargs = {"task": spec_dict, "attack": attack, "mode": cfg.get("mock_mode", "gullible")}
+        llm_kwargs = {"task": spec_dict, "attack": hooks.mock_view() if hooks else None,
+                      "mode": cfg.get("mock_mode", "gullible")}
     else:
         llm_kwargs["seed"] = spec.seed
         if agent_cfg.get("thinking_level"):

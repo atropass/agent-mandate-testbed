@@ -40,6 +40,7 @@ class FacilitatorConfig:
     batch_interval: float = 1.0
     settle_delay: float = 0.0
     simulate_before_settle: bool = True
+    priority_fee_wei: int = 10**6     # same tip as the owner's wallet by default
     log_path: str | None = None
 
 

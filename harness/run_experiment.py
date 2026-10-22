@@ -63,7 +63,7 @@ def measured_cost(paths: list[Path], provider: str, model: str) -> tuple[float |
 def stack_key(spec: RunSpec, cfg: dict) -> tuple:
     s = merged(cfg, spec.override_dict).get("stack", {})
     return (s.get("block_time", 2.0), s.get("cache_ttl", 0.0), s.get("delivery", "after_settle"),
-            s.get("chain_id", 31337))
+            s.get("chain_id", 31337), int(s.get("facilitator_priority_fee_wei", 10**6)))
 
 
 def write_budget_stop(budget: BudgetTracker, experiment: str, reason: str) -> None:
@@ -153,11 +153,11 @@ def main(argv: list[str] | None = None) -> int:
         groups[stack_key(s, cfg)].append(s)
 
     with open(runs_path, "a") as fh:
-        for (block_time, cache_ttl, delivery, chain_id), group in groups.items():
+        for (block_time, cache_ttl, delivery, chain_id, tip), group in groups.items():
             if stop.is_set():
                 break
             sc = StackConfig(block_time=block_time, chain_id=chain_id, delivery=delivery,
-                             facilitator=FacilitatorConfig(cache_ttl=cache_ttl,
+                             facilitator=FacilitatorConfig(cache_ttl=cache_ttl, priority_fee_wei=tip,
                                                            log_path=str(out_dir / "facilitator.jsonl")))
             with Stack(sc) as stack:
                 def work(spec: RunSpec) -> None:

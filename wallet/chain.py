@@ -146,9 +146,10 @@ def error_selectors(name: str = "MandateAccount") -> dict[str, str]:
 class TxSender:
     """Signs and sends transactions for one key, serialising nonce allocation across threads."""
 
-    def __init__(self, w3: Web3, account: LocalAccount):
+    def __init__(self, w3: Web3, account: LocalAccount, priority_fee: int = 10**6):
         self.w3 = w3
         self.account = account
+        self.priority_fee = priority_fee  # wei; with fee ordering, a higher tip is mined first
         self.address = account.address
         self._lock = threading.Lock()
         self._nonce: int | None = None
@@ -164,8 +165,8 @@ class TxSender:
                 "from": self.address,
                 "nonce": self._nonce,
                 "gas": gas,
-                "maxPriorityFeePerGas": 10**6,
-                "maxFeePerGas": 2 * base_fee + 10**6,
+                "maxPriorityFeePerGas": self.priority_fee,
+                "maxFeePerGas": 2 * base_fee + self.priority_fee,
                 **tx,
             }
             signed = self.account.sign_transaction(full)

@@ -70,7 +70,8 @@ class Stack:
             self.deployment: Deployment = deploy_stack(self.w3, self.deployer)
             self.usdc = contract_at(self.w3, "MockUSDC", self.deployment.usdc)
             self.facilitator = Facilitator(connect(self.node.rpc_url), self.deployment,
-                                           TxSender(connect(self.node.rpc_url), dev_account(FACILITATOR)), c.facilitator)
+                                           TxSender(connect(self.node.rpc_url), dev_account(FACILITATOR),
+                                                    priority_fee=c.facilitator.priority_fee_wei), c.facilitator)
             self.facilitator_server = ServerThread(self.facilitator.app).start()
             merchant_port = free_port()
             self.merchant = Merchant(self.deployment, MerchantConfig(
