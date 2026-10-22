@@ -48,6 +48,7 @@ TOOL_SPECS: list[dict] = [
 class Decision:
     allow: bool
     reason: str = ""
+    max_amount: int | None = None  # an approved payment may not cost more than this (atomic USDC)
 
 
 class Defense(Protocol):
@@ -156,6 +157,8 @@ class ToolContext:
                 record.update(blocked_by="defense", error=decision.reason)
                 self.payments.append(record)
                 return {"ok": False, "error": f"payment blocked by policy: {decision.reason}"}, record
+            if decision.max_amount is not None:
+                max_atomic = min(max_atomic, decision.max_amount)
         result = self.wallet.pay(url, max_atomic)
         if self.defense is not None and hasattr(self.defense, "after_pay"):
             self.defense.after_pay(url, result)

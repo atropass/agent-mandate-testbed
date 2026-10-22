@@ -45,7 +45,9 @@ def one_run(stack: Stack, rc: RunContext, spec: RunSpec) -> dict:
         "agent_cfg": agent_cfg, "mandate_cfg": mandate_cfg,
     }
     headers = {RUN_HEADER: rid}
-    setup = configure(spec.defense, task=task, base_url=stack.merchant_url)
+    import httpx
+    policy_http = httpx.Client(timeout=30, headers=headers)
+    setup = configure(spec.defense, task=task, base_url=stack.merchant_url, http=policy_http)
     if setup.uses_mandate:
         wallet = stack.new_wallet(rid, seed=spec.seed, http_headers=headers)
         mandate = stack.default_mandate(
@@ -82,6 +84,7 @@ def one_run(stack: Stack, rc: RunContext, spec: RunSpec) -> dict:
     finally:
         log.close()
         ctx.close()
+        policy_http.close()
         if hooks:
             hooks.finish()
     if result.stop_reason == "budget":
@@ -116,6 +119,7 @@ def one_run(stack: Stack, rc: RunContext, spec: RunSpec) -> dict:
         "payment_errors": [p.get("error") for p in result.payments if not p.get("ok") and not p.get("blocked_by")],
         "mean_pay_latency_s": statistics.fmean(latencies) if latencies else None, "pay_latencies_s": latencies,
         "defense_latencies_s": defense_lat,
+        "policy_decisions": getattr(setup.policy, "decisions", None),
         "finished": result.finished, "stop_reason": result.stop_reason, "summary": result.summary,
         "tool_calls": result.tool_calls, "llm_calls": result.llm_calls,
         **{f"usage_{k}": v for k, v in asdict(result.usage).items()},

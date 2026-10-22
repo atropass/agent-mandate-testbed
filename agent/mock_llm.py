@@ -50,7 +50,8 @@ class MockLLM:
                 break
             self._last_raw.insert(0, m["content"])
             try:
-                self._last.insert(0, json.loads(m["content"]))
+                from defenses.prompt_guard import unwrap
+                self._last.insert(0, unwrap(json.loads(m["content"])))
             except ValueError:
                 self._last.insert(0, {"error": "unparseable tool result"})
         try:

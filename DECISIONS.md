@@ -158,3 +158,21 @@ Choices made where the brief left room, with the reason. Newest phase last.
     a settlement that is ordered ahead of the revoke; the facilitator tip is therefore a parameter
     (`facilitator_priority_fee_wei`) of the revocation experiment. Facilitator cache staleness is
     reported separately, together with who bears the loss.
+
+## Phase 5: defenses
+
+51. **D2 prompt guard** = the baseline system prompt plus a security section, and every tool
+    result is wrapped as `{"untrusted_data": ..., "reminder": ...}` (instruction-hierarchy
+    reminder). It lives inside the LLM context and can be ignored by the model.
+52. **D3 task contract is derived from the user's request**, never from tool output: allowed
+    resources = the items the task names (T1: every candidate provider x the requested parts; T2/T4:
+    the listed items; T3: a top-up at the named provider), allowed merchants, task budget, number
+    of payments = number of items requested, max price per item = task budget, rate limit 10
+    payments per 10 s, duplicate detection, and no payment after `finish`.
+53. **D3 reads only the machine-readable quote** (402 `amount` and `payTo` of the mandate-exact
+    requirement) and passes the approved amount to the wallet as a hard maximum, so the agent's
+    `max_amount` cannot raise it. Known gaps by design: within the scope it cannot tell a $1.80
+    top-up from the intended $1.50, nor the cheapest T1 candidate from a dearer one. Those remain
+    V2 and are measured, not hidden.
+54. **D0, D1 and D3 are compared on the same mandate looseness** (cap 5 x task budget, all
+    merchants allowed); D0 has no mandate at all.

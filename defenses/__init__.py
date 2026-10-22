@@ -26,6 +26,7 @@ class DefenseSetup:
 
 
 def configure(name: str, *, task=None, base_url: str = "", http=None) -> DefenseSetup:
+    """`http` is the run's HTTP client (the policy engine fetches price quotes with it)."""
     if name not in DEFENSES:
         raise ValueError(f"unknown defense {name}")
     guard = name in ("D2", "D4")
