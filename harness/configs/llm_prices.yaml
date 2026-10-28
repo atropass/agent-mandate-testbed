@@ -46,12 +46,7 @@ gemini:
     rpm_limit: null
     limiter_rpm: 300
 
-anthropic:
-  # From the Claude Code API reference cache (2026-10-06), NOT from the official pricing page in
-  # this session; no Anthropic key is configured. Verify before use and set verified: true.
-  claude-haiku-5-5:   {input_per_mtok: 0.10, output_per_mtok: 0.50, supports_temperature: false, verified: false}
-  claude-sonnet-5-5:  {input_per_mtok: 2.00, output_per_mtok: 10.00, cache_read_per_mtok: 0.20, supports_temperature: false, verified: false}
-  claude-opus-5-5:    {input_per_mtok: 4.00, output_per_mtok: 20.00, cache_read_per_mtok: 0.20, supports_temperature: false, verified: false}
+anthropic: {}   # no key configured and no price verified; add entries from the official pricing page
 
 # OpenAI: no key configured and no price verified.
 openai: {}

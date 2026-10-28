@@ -254,11 +254,15 @@ def test_anthropic_message_conversion_groups_tool_results():
     assert out[3]["content"] == msgs[4]["raw"]  # provider-native content is replayed unchanged
 
 
-def test_unknown_or_unverified_model_price_is_refused():
+def test_unknown_or_unverified_model_price_is_refused(tmp_path, monkeypatch):
     with pytest.raises(UnknownModelPrice):
         load_price("gemini", "not-a-real-model")
+    table = tmp_path / "prices.yaml"
+    table.write_text("anthropic:\n  some-model: {input_per_mtok: 1.0, output_per_mtok: 2.0, verified: false}\n")
+    monkeypatch.setattr("agent.llm.PRICES_PATH", table)
     with pytest.raises(UnknownModelPrice):  # listed, but not verified from the official page
-        load_price("anthropic", "claude-haiku-5-5")
+        load_price("anthropic", "some-model")
+    monkeypatch.undo()
     p = load_price("gemini", "gemini-3.1-flash-lite")
     assert p.cost(Usage(1_000_000, 1_000_000)) == pytest.approx(0.25 + 1.50)
     assert p.cost(Usage(0, 0, cache_read_tokens=1_000_000)) == pytest.approx(0.025)

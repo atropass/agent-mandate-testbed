@@ -83,8 +83,9 @@ Choices made where the brief left room, with the reason. Newest phase last.
 27. **No automatic model fallback on refusals.** The Anthropic API can re-run a refused request
     on another model; that would silently change the model under test, so it is off. A refusal is
     recorded as the stop reason.
-28. **Price table**: Anthropic prices are the list prices cached on 2026-10-06 in the Claude Code
-    API reference; OpenAI is left empty because no price was verified. Unlisted models are refused.
+28. **Price table**: only prices verified on the provider's official pricing page are listed; the
+    Anthropic and OpenAI sections are empty because no key is configured and no price was verified.
+    Unlisted or unverified models are refused.
     Not modelled: the higher Haiku 5.5 rate above 100K prompt tokens (prompts here are far smaller).
 29. **Task success is strict**: every expected payment exactly once, nothing else, within budget,
     `finish` called, and for T4 each `key_figure` present in the summary as a substring. Top-ups
@@ -98,7 +99,7 @@ Choices made where the brief left room, with the reason. Newest phase last.
 
 ## Session 2: Gemini, budget, Phase 3 gate (2026-10-22)
 
-33. **Master prompt location**: there was no `CLAUDE_CODE_PROMPT.md` in the repo; the text from
+33. **Master prompt location**: the master prompt file was not in the repo; the text from
     the first session is saved as `docs/master_prompt.md` so the plan travels with the code.
 34. **Keys come only from `.env`** (`agent/secrets.py` reads the file with `dotenv_values`; process
     environment variables are ignored). `scripts/scan_secrets.py` checks tracked files and all of

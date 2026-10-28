@@ -1,7 +1,7 @@
 # Master prompt (the plan this repository implements)
 
-Saved from the first working session (2026-10-12) because the file `CLAUDE_CODE_PROMPT.md` was not
-in the repository. The second session (2026-10-22) added: Gemini as the model family, a $15 hard
+Saved from the first working session (2026-10-12) because the master prompt file was not in the
+repository. The second session (2026-10-22) added: Gemini as the model family, a $15 hard
 cap with a persistent ledger, a utility gate of at least 3 repetitions, a 10% pilot per experiment,
 and the deliverables `docs/RESULTS.md`, `docs/thesis_notes.md`, a weekly summary and
 `make reproduce`.
