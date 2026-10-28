@@ -1,3 +1,3 @@
 address,start_balance_eth,end_balance_eth,spent_eth_this_invocation,steps,t,layer
-0x141493b026e1a7972B99feCeE32Aec6aAD800D5a,0.01995525895998676,0.016999781517957106,0.00295547744202965,"['blocks', 'deploy', 'direct', 'revoke', 'x402', 'revoke_http']",1793184688.1228302,"Base Sepolia (testnet, chain id 84532)"
-0x141493b026e1a7972B99feCeE32Aec6aAD800D5a,0.014133903413954532,0.010846925805951589,0.003286977608002944,['agents'],1793187106.9488971,"Base Sepolia (testnet, chain id 84532)"
+0x141493b026e1a7972B99feCeE32Aec6aAD800D5a,0.019955,0.017,0.002955,"['blocks', 'deploy', 'direct', 'revoke', 'x402', 'revoke_http']",1793184688.1228302,"Base Sepolia (testnet, chain id 84532)"
+0x141493b026e1a7972B99feCeE32Aec6aAD800D5a,0.014134,0.010847,0.003287,['agents'],1793187106.9488971,"Base Sepolia (testnet, chain id 84532)"

@@ -32,3 +32,20 @@ before this plan. If the stop threshold is reached, the runner stops and writes
 
 Actual spend after all experiments: $12.0988 (see results/tables/tab_llm_cost.csv). E4 was later
 extended from 15 to 20 instances per defense with the remaining budget, as originally planned.
+
+## Session 3 plan (2026-10-28), cap raised to $24.00 (stop at 90% = $21.60)
+
+Spent before session 3: $12.0988. Remaining before the stop: $9.50.
+
+| batch | runs | estimate (x1.2) | order |
+|---|---|---|---|
+| E1 for D1b and D3b (same 24 tasks x 2 seeds) | 96 | $0.547 | 1 |
+| E2 for D1b and D3b (same 108 items each) | 216 | $1.206 | 2 |
+| E4 adaptive attacker, 20 -> 30 instances per defense | <= 150 | <= $0.99 | 3 |
+| E2 strong model, 12 -> 36 items per (family, defense) | 144 | $6.271 | 4 |
+| Stage F injected-agent runs with the bulk model | 8 | ~$0.05 | 5 |
+| total | | about $9.06 | |
+
+Status: **not run**. Every Gemini call returned 429 "Your project has exceeded its monthly spending
+cap" (AI Studio project setting). The batches run in this order with `make session3` once the
+project cap is raised; the runner refuses any batch that would cross $21.60.

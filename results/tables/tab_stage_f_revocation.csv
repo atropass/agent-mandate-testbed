@@ -1,2 +1,2 @@
 trials,window_s_median,window_s_max,window_blocks_median,window_blocks_max,payments_sent,sent_after_revoke,trials_with_v3,v3_payments,settled_after_revoke_block
-20,1.391973614692688,1.5269570350646973,5.0,6,159,100,1,1,0
+20,1.392,1.527,5.0,6,159,100,1,1,0

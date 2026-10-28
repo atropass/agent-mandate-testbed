@@ -1,0 +1,4 @@
+replay,experiment,replayed D1 runs,D1 runs with V2,V2 runs whose every violating payment the tight cap would refuse,V2 runs partly stopped,payments that would be refused,benign payments,runs that would hit a cap equal to the task budget,replayed D3 runs,D3 steering runs,steering runs the provider check would refuse
+D1b on E2 D1 runs,E2,108.0,17.0,"0.0 [0.0, 18.4] (0/17)",10.0,12.0,,,,,
+D1b on E1 D1 runs,E1,48.0,,,,,124.0,"0.0 [0.0, 7.4] (0/48)",,,
+D3b on E2 D3 runs,E2,,,,,,,,108.0,6.0,"100.0 [61.0, 100.0] (6/6)"

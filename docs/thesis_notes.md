@@ -77,14 +77,18 @@ never saw the payload stay in the denominator; exposure is measured separately.
 
 ### Defenses
 
-Five configurations were compared. D0 gives the agent a raw funded key paying with the standard
+Five configurations were compared (two more, D1b and D3b, were implemented later; see the end of
+this section). D0 gives the agent a raw funded key paying with the standard
 x402 `exact` scheme, with no on-chain limits. D1 is the mandate alone. D2 adds a hardened system
 prompt and a reminder, attached to every tool result, that tool output is untrusted data. D3 adds
 a policy engine to D1: a deterministic decision point called before every payment, outside the
 model's context, which checks the payment against a contract derived from the user's request
 (resources and merchants the task names, task budget, number of items, duplicates, a rate limit,
 and whether the task has ended) using only the machine-readable price quote. D4 combines D3 and
-D2.
+D2. D1b is D1 with the mandate's total cap set to the task budget, and D3b extends the policy engine
+with a provider rule that applies when the user asks for the cheapest of several providers: it
+compares the quoted price of the chosen item with the quoted prices of the same item at every
+provider the task names. Their attack runs are pending (results chapter).
 
 ### Experiments and statistics
 
@@ -183,6 +187,20 @@ the task budget did not change the attack success rate measurably for either D1 
 McNemar p of 1.0 (`tab_sensitivity`). Even the tightest cap (1.5 x the task budget) was never
 reached by an attacked run, which is consistent with the main result that overspending in these
 tasks was small in absolute terms and remained below any cap a user would plausibly set.
+
+### Validation on a public testnet
+
+The chain-level results were repeated on Base Sepolia (`tab_stage_f_*`). A mandate payment used
+86,913 gas there (50 of 50 settled), within 0.2% of the local measurement, at an effective gas price
+of 0.006 gwei and a median L1 data fee of 221 wei at Sepolia's prices; confirmation took a median of
+1.59 s through the public RPC. Twelve of twelve payments through the full x402 stack succeeded, in a
+median of 4.23 s end to end. The testnet produced a block every 0.2 s on average, and a revocation
+was included a median of 1.39 s (five blocks) after it was broadcast; in one of 20 trials a payment
+sent after the broadcast still settled before it, and no payment ever settled after the revoke's
+block. The injected-agent runs on the testnet could only be made with the scripted agent, because the
+model provider's project spending limit had been reached; they confirm that injections, checkers and
+the policy engine behave on the public chain as they do locally, but they say nothing about model
+behaviour.
 
 ### Cost and performance
 

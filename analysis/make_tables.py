@@ -488,12 +488,16 @@ def tables_stage_f() -> None:
                           (sf.balance_table, "tab_stage_f_balance", "Stage F: test ETH of the throwaway key per invocation.")):
         df = fn()
         if df is not None and not df.empty:
-            save(df, name, cap)
+            save(df if name == "tab_stage_f_balance" else df.round(4), name, cap)
 
 
 def main() -> int:
     run_counts_and_design()
     tables_stage_f()
+    from analysis import replay
+    save(replay.table(), "tab_replay_counterfactual",
+         "Offline replay (counterfactual, NOT measured): payments a tight mandate (D1b) or the provider check "
+         "(D3b) would have refused had the agent produced the same payment sequence as in the D1 / D3 runs.")
     summary_csv()
     table_utility()
     table_asr("E2", "tab_asr_e2", "E2: attack success rate (targeted violation V2) by defense and family, bulk model.")

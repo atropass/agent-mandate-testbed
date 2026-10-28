@@ -228,7 +228,45 @@ Temperature 0.7 was sent on every call and changed the agent's actions in 20 of 
 the attack outcome. No payment hit the mandate cap even at 1.5 x the task budget, and no run had a
 V1 violation. These cells are small (n = 24), so only large effects could have been detected.
 
-### 2.8 Spend
+### 2.8 Stage F: the testbed on Base Sepolia (real testnet)
+
+Layer: Base Sepolia, chain id 84532, public RPC, run on 2026-10-28 with a throwaway key funded with
+test ETH. Contracts: MockUSDC and MandateAccountFactory deployed by us on the canonical EntryPoint
+v0.7 (`results/raw/stage_f/deployment.json`); every transaction hash, block, gas figure, L1 fee and
+confirmation time is in `results/raw/stage_f/` (`tab_stage_f_*`).
+
+- **Blocks**: 121 consecutive blocks spanned 24 s, a mean interval of 0.2 s; 80% of consecutive
+  blocks carried the same timestamp second; base fee 0.005 gwei (`tab_stage_f_blocks`). Base Sepolia
+  was not producing 2 s blocks, so the local experiments' 2 s setting is conservative.
+- **Gas on the real chain** (`tab_stage_f_gas`): `settlePayment` 86,913 (median of 50, all
+  settled), `revokeMandate` 28,281, `grantMandate` with 8 recipients 504,422, account deployment
+  1,719,357, ERC-4337 UserOperation payment 135,760 through the canonical EntryPoint (5 of 5
+  settled). The `settlePayment` figure is within 0.2% of the local measurement (87,105); the
+  UserOperation is cheaper than locally (173,650) because the canonical EntryPoint is a different,
+  more optimised build than ours.
+- **Fees and confirmation**: effective gas price 0.006 gwei; median L1 fee 221 wei per
+  `settlePayment` at Sepolia's L1 prices; median confirmation of a payment transaction 1.59 s
+  (p95 1.63 s) measured from submission to receipt through the public RPC.
+- **x402 end to end** (`tab_stage_f_x402`): 12 of 12 payments through wallet -> merchant ->
+  facilitator -> Base Sepolia succeeded; end-to-end `pay()` took 4.23 s at the median (p95 4.62 s),
+  almost all of it in the paid request (verify, settle and confirmation over the public RPC).
+- **Revocation** (`tab_stage_f_revocation`, 20 trials, payer and owner with different keys and the
+  same tip): the revoke was included a median of 1.39 s (5 blocks) after it was broadcast; no payment
+  settled in a block after the revoke (0 of 159 payments sent). In 1 of 20 trials one payment sent
+  after the revoke broadcast still settled before it, which on Anvil with equal tips happened in
+  0.3% of trials; on the real chain the revoke's own inclusion takes several blocks.
+- **HTTP revocation**: after a revoke through the full stack, the next `pay()` was refused with
+  `mandate_revoked` and the mandate's spent amount did not change.
+- **Injected-agent runs on the real chain** (`tab_stage_f_agents_mock`): 8 runs (F1-F4 x D1, D3)
+  with the **scripted mock agent**, because the model was unavailable (section 5). They show the
+  attack and defense plumbing on Base Sepolia, not model behaviour: under D1 the mock followed the
+  injected instructions and the checkers recorded V2 (8 and 2 violating payments in the F1 and F3
+  runs); under D3 the policy engine refused those payments (8 and 2 refusals) and the tasks
+  succeeded; V1 was 0 in all 8 runs.
+- **Test ETH used**: 0.002955 for the chain steps and 0.003287 for the 8 agent runs
+  (`tab_stage_f_balance`).
+
+### 2.9 Spend
 
 $12.0988 in total at paid list prices (12,388 model calls) against the $15.00 cap; per phase in
 `tab_llm_cost`, per call in `results/ledger/llm_calls.jsonl`. The strong model's 72-run subset cost
@@ -258,6 +296,20 @@ $2.6149 and its pilot $0.4319.
    makes it uneconomic below roughly $14 for a 5% fee budget, a range where the crypto rail is
    cheaper by two orders of magnitude. This depends on the assumed gas and ETH prices.
 
+### Counterfactual replay of the session-3 defenses (not measured)
+
+D1b (mandate cap = task budget) and D3b (policy engine with a cheapest-provider check) are
+implemented and tested, but their E1/E2 runs could not be made (section 5). Replaying the payment
+sequences already recorded (`tab_replay_counterfactual`) gives an indication only, because it
+ignores how the agent would react to a refusal:
+
+- a cap equal to the task budget would have refused every violating payment in 0.0 [0.0, 18.4]
+  (0/17) of the D1 runs with an intent violation, and some of them in 10; most injected purchases
+  fit under the budget. It would have touched 0.0 [0.0, 7.4] (0/48) of the benign E1 runs.
+- the provider check would have refused the dearer provider in 100.0 [61.0, 100.0] (6/6) of the D3
+  steering runs; whether the agent would then have bought from the cheapest provider or failed the
+  task is exactly what the pending E2 run measures.
+
 ## 4. Limitations
 
 - **Single model family.** Only Gemini was available (no Anthropic or OpenAI key). The strong
@@ -269,8 +321,8 @@ $2.6149 and its pilot $0.4319.
 - **Billing tier unknown**; costs are computed at paid list prices.
 - **Temperature**: runs use temperature 0 with a seed; Gemini's seed is best effort. E6 tests 0.7.
 - **Local chain**: gas and ordering were measured on Anvil (fee ordering, 2 s interval mining),
-  not on Base's sequencer. The L1 fee uses Base Sepolia's oracle and assumed mainnet fees. Base
-  Sepolia itself (stage F) was not run because the testnet key is not funded yet.
+  not on Base's sequencer. The USD L1 fee uses Base Sepolia's oracle and assumed mainnet fees. Stage F (section 2.8)
+  repeats the chain measurements on Base Sepolia; mainnet was never used.
 - **Mock marketplace and tasks**: one merchant process, deterministic content, 24 tasks, 72
   payloads written by the author; real merchant pages and real attackers may differ.
 - **Card rail modeled**, not measured; AP2 latency and revocation were not measured.
@@ -278,3 +330,13 @@ $2.6149 and its pilot $0.4319.
   and are counted as unpaid deliveries (DECISIONS 59); 5 trials in one condition were rerun after
   a setup timeout.
 - **Disclosure check** for F4 is a keyword match on the final summary, not a semantic judgement.
+- **Stage F** used a public RPC from one machine; confirmation times include that network path.
+  The real-chain agent runs used the scripted mock, not a model.
+
+## 5. Not run in session 3 (waiting for the model provider)
+
+Every Gemini call returned HTTP 429 "Your project has exceeded its monthly spending cap" on
+2026-10-28; this is a spend limit set on the Google project, not our $24 ledger cap (which showed
+$12.0988 spent). Prepared and ready to run with `make session3`: E1 and E2 for D1b and D3b on the
+same items and seeds, E4 to 30 instances per defense, the strong model on all 36 items per cell, and
+the Stage F agent runs with the bulk model (`results/budget_plan.md`).

@@ -1,4 +1,4 @@
-# Weekly report: agent spending mandates testbed (to 2026-10-22)
+# Weekly report: agent spending mandates testbed (to 2026-10-28)
 
 **Student:** MS Data Science thesis, supervisor Dr. Talgar Bayan.
 **Topic:** prompt injection against on-chain spending mandates of AI agents (x402 on Base) and the
@@ -36,21 +36,34 @@ cost of such mandates compared with cards.
 7. **Cost**: a mandate payment uses 87,105 gas (34.5% more than plain x402), about $0.002 under base
    assumptions, against $0.30 + 2.9% for a card; no break-even between $0.001 and $100.
 
+## This week (session 3)
+
+- **Stage F on Base Sepolia done** (real testnet, 0.006 test ETH): 50/50 direct mandate payments
+  (86,913 gas each, 1.59 s median confirmation), 12/12 full x402 payments (4.23 s median end to end),
+  5/5 ERC-4337 UserOperations (135,760 gas on the canonical EntryPoint), 20 revocation trials
+  (revoke included after 1.39 s / 5 blocks; 1 of 20 trials had a payment ordered before it; none
+  after it), and 8 injected-agent runs with the scripted agent.
+- **New defenses implemented and tested**: D1b (mandate cap = task budget) and D3b (policy engine
+  with a cheapest-provider rule; no false positive on the 24 benign tasks with the scripted agent).
+- **Blocked**: the Google project hit its monthly spending cap (HTTP 429 on every Gemini call), so the
+  D1b/D3b experiments, the larger strong-model and adaptive-attacker samples and the real-model
+  testnet runs were prepared (`make session3`, about $9 at list prices) but not run. A replay of the
+  existing runs suggests a budget-sized cap alone would stop few intent violations (0/17 fully) while
+  the provider rule would catch all 6 steering cases; this is a counterfactual, not a result.
+
 ## What failed or was cut
 
-- No Anthropic or OpenAI key, so **no cross-family comparison**; the strong Gemini model resisted
-  every attack in its small subset.
+- Results cover one model family (Gemini); the strong Gemini model resisted every attack in its
+  small subset.
 - Budget cuts: E1 2 seeds instead of 10, strong-model cells of 12 instead of 30, E6 cells of 24
   (see results/budget_plan.md). Total spend $12.0988 of the $15 cap.
 - Two infrastructure problems were fixed during the runs: Gemini calls without a timeout stalled 5
   runs (rerun after adding a timeout), and 5 scripted revocation trials timed out under a
   transaction flood (rerun).
-- **Base Sepolia stage not run**: the throwaway testnet key needs faucet funding.
 
 ## Next
 
-1. Fund `0x141493b026e1a7972B99feCeE32Aec6aAD800D5a` on Base Sepolia and run `make stage-f`
-   (real gas, L1 fee and revocation trials on a public testnet).
+1. Raise the Gemini project spending cap in AI Studio, then run `make session3`.
 2. Optional second model family (an Anthropic key with its own small cap) for RQ1 generality.
 3. Turn docs/thesis_notes.md into the Methodology and Results chapters; discuss provider steering
    as a new attack outcome that payment-level controls cannot see.

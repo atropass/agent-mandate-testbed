@@ -5,7 +5,7 @@ FORGE := cd contracts && forge
 RUN := uv run python -m harness.run_experiment --config
 
 .PHONY: setup check build test test-contracts test-contracts-fast test-python scan-secrets invariant-stats \
-        utility-mock utility-gate pilot main e1 e2 e2-strong e3 e3-scripted e4 e5 e6 cost stage-f \
+        utility-mock utility-gate pilot main session3 e1 e2 e2-strong e3 e3-scripted e4 e5 e6 cost stage-f \
         analyze reproduce audit clean
 
 setup:            ## install pinned python deps and solidity libs
@@ -69,6 +69,13 @@ e6:               ## (API) E6 sensitivity
 	$(RUN) harness/configs/e6_sensitivity.yaml
 
 main: e1 e2 e2-strong e3 e4 e6   ## (API) every LLM experiment after the pilots
+
+session3:         ## (API) session-3 runs: D1b/D3b on E1 and E2, E4 to 30 per defense, strong model to 36 per cell
+	$(RUN) harness/configs/e1_session3.yaml
+	$(RUN) harness/configs/e2_session3.yaml
+	uv run python -m harness.adaptive --instances 30
+	$(RUN) harness/configs/e2_strong_full.yaml
+	uv run python -m harness.stage_f --steps agents
 
 cost:             ## E7 gas, Base Sepolia L1 fee (read-only), latency, throughput (no API)
 	uv run python -m harness.cost --part all

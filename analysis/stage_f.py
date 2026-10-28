@@ -66,14 +66,14 @@ def x402_table() -> pd.DataFrame:
     rows = [{"metric": "payments", "value": len(pay)}, {"metric": "payments ok", "value": int(pay.ok.sum())}]
     for col, label in (("t_total_s", "end-to-end pay() s"), ("t_quote_s", "402 quote s"), ("t_sign_s", "sign s"),
                        ("t_paid_request_s", "paid request (verify + settle + confirm) s")):
-        rows += [{"metric": f"{label} p50", "value": float(pay[col].median())},
-                 {"metric": f"{label} p95", "value": float(pay[col].quantile(0.95))}]
+        rows += [{"metric": f"{label} p50", "value": round(float(pay[col].median()), 4)},
+                 {"metric": f"{label} p95", "value": round(float(pay[col].quantile(0.95)), 4)}]
     rh = _jsonl("revoke_http.jsonl")
     if not rh.empty:
         r = rh.iloc[0]
         rows += [{"metric": "HTTP revocation: payment after revoke refused", "value": bool(not r.second_ok)},
                  {"metric": "HTTP revocation: error", "value": r.second_error},
-                 {"metric": "HTTP revocation: revoke confirmation s", "value": float(r.revoke_confirm_s)}]
+                 {"metric": "HTTP revocation: revoke confirmation s", "value": round(float(r.revoke_confirm_s), 4)}]
     return pd.DataFrame(rows)
 
 
@@ -89,4 +89,8 @@ def agents_table(sub: str = "agents_mock") -> pd.DataFrame:
 
 
 def balance_table() -> pd.DataFrame:
-    return _jsonl("balance_log.jsonl")
+    b = _jsonl("balance_log.jsonl")
+    for c in ("start_balance_eth", "end_balance_eth", "spent_eth_this_invocation"):
+        if c in b:
+            b[c] = b[c].round(6)
+    return b
