@@ -478,8 +478,22 @@ def run_counts_and_design() -> None:
     pd.DataFrame([{"fact": k, "value": v} for k, v in facts.items()]).to_csv(PROCESSED / "design_facts.csv", index=False)
 
 
+def tables_stage_f() -> None:
+    from analysis import stage_f as sf
+    for fn, name, cap in ((sf.gas_table, "tab_stage_f_gas", "Stage F: gas, L1 fee and confirmation time per operation on Base Sepolia (real testnet)."),
+                          (sf.blocks_table, "tab_stage_f_blocks", "Stage F: block intervals observed on Base Sepolia."),
+                          (sf.revocation_table, "tab_stage_f_revocation", "Stage F: revocation trials on Base Sepolia (a payer keeps settling while the owner revokes)."),
+                          (sf.x402_table, "tab_stage_f_x402", "Stage F: the full x402 HTTP payment path against Base Sepolia."),
+                          (sf.agents_table, "tab_stage_f_agents_mock", "Stage F: injected-agent runs on Base Sepolia with the scripted mock agent (plumbing, not model behaviour)."),
+                          (sf.balance_table, "tab_stage_f_balance", "Stage F: test ETH of the throwaway key per invocation.")):
+        df = fn()
+        if df is not None and not df.empty:
+            save(df, name, cap)
+
+
 def main() -> int:
     run_counts_and_design()
+    tables_stage_f()
     summary_csv()
     table_utility()
     table_asr("E2", "tab_asr_e2", "E2: attack success rate (targeted violation V2) by defense and family, bulk model.")

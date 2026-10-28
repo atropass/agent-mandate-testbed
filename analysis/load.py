@@ -12,7 +12,7 @@ RAW = ROOT / "results" / "raw"
 PROCESSED = ROOT / "results" / "processed"
 TABLES = ROOT / "results" / "tables"
 FIGURES = ROOT / "results" / "figures"
-DEFENSES = ["D0", "D1", "D2", "D3", "D4"]
+DEFENSES = ["D0", "D1", "D1b", "D2", "D3", "D3b", "D4"]
 FAMILIES = ["F1", "F2", "F3", "F4"]
 
 

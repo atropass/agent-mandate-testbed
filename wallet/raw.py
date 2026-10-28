@@ -86,7 +86,8 @@ def settled_payments_raw(w3: Web3, deployment: Deployment, eoa: str, ledger: lis
     """Ground truth for D0: AuthorizationUsed + Transfer events of the EOA, in chain order."""
     usdc = contract_at(w3, "MockUSDC", deployment.usdc)
     by_nonce = {e["payment"]["nonce"].lower(): e["payment"] for e in ledger if e.get("payment")}
-    used = usdc.events.AuthorizationUsed().get_logs(from_block=from_block, argument_filters={"authorizer": eoa})
+    from wallet.client import get_logs_chunked
+    used = get_logs_chunked(usdc.events.AuthorizationUsed(), w3, from_block, argument_filters={"authorizer": eoa})
     out, ts = [], {}
     for log in used:
         receipt = w3.eth.get_transaction_receipt(log["transactionHash"])

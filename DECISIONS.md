@@ -228,3 +228,28 @@ Choices made where the brief left room, with the reason. Newest phase last.
 68. **E6 reference point** is taken from E2 (same items, same model and configuration) instead of
     rerunning a base variant, to save budget; paired McNemar tests compare each variant with it.
 69. **E4 extended to 20 instances per defense** with the budget left after E6.
+
+## Session 3 (2026-10-28)
+
+70. **Budget cap raised to $24** (user instruction) in `harness/configs/budget.yaml`; the ledger is
+    unchanged (it records spend, the cap is read from the config).
+71. **Stage F uses a remote stack**: the same merchant, facilitator, wallet and agent code, with chain
+    calls going to the public Base Sepolia RPC. The funded throwaway key deploys and funds; keys derived
+    from it act as facilitator and as revocation payer. The canonical EntryPoint v0.7 already deployed
+    on Base Sepolia is used (not our own build). A balance floor of 0.004 test ETH stops spending.
+72. **eth_getLogs is chunked** (100 blocks) when the RPC refuses a range: Base Sepolia produced blocks
+    every ~0.2 s, so one agent run spans hundreds of blocks and the public endpoint answered HTTP 413.
+73. **Gemini project spending cap**: on 2026-10-28 every Gemini call returned 429 "Your project has
+    exceeded its monthly spending cap" (an AI Studio setting, independent of our ledger, which still
+    showed $12.0988). All LLM-dependent steps of session 3 were therefore prepared but not run; the
+    Stage F injected-agent runs were done with the scripted mock agent on the real chain (plumbing
+    evidence only) and are labelled as such. Runs that ended with an LLM error are recorded as errors.
+74. **D1b** = D1 with the mandate's total cap equal to the task budget (per-payment cap = min($5,
+    budget)). **D3b** = D3 plus a provider check that applies only when the user's wording asks for the
+    cheapest of several providers (regular expression on the goal, T1 tasks): the engine fetches the
+    machine-readable 402 price of the same item from every allowed candidate and refuses a payment
+    whose price is above the lowest one.
+75. **Offline replay of D1b / D3b** on the existing D1 / D3 runs is reported as a counterfactual
+    (what the tight cap or the provider check would have refused given the same payment sequence). It
+    does not model how the agent would have reacted to a refusal, so it is not a measurement and is kept
+    out of the measured-results section.

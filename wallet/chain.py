@@ -146,8 +146,9 @@ def error_selectors(name: str = "MandateAccount") -> dict[str, str]:
 class TxSender:
     """Signs and sends transactions for one key, serialising nonce allocation across threads."""
 
-    def __init__(self, w3: Web3, account: LocalAccount, priority_fee: int = 10**6):
+    def __init__(self, w3: Web3, account: LocalAccount, priority_fee: int = 10**6, poll_latency: float = 0.02):
         self.w3 = w3
+        self.poll_latency = poll_latency  # receipt polling; raise it for public RPC endpoints
         self.account = account
         self.priority_fee = priority_fee  # wei; with fee ordering, a higher tip is mined first
         self.address = account.address
@@ -179,7 +180,7 @@ class TxSender:
             return bytes(tx_hash)
 
     def wait(self, tx_hash: bytes, timeout: float = 60):
-        return self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=timeout, poll_latency=0.02)
+        return self.w3.eth.wait_for_transaction_receipt(tx_hash, timeout=timeout, poll_latency=self.poll_latency)
 
     def transact(self, fn, gas: int = 600_000, value: int = 0):
         """Send a contract function call and wait for the receipt."""
@@ -190,7 +191,8 @@ class TxSender:
         art = load_artifact(name)
         factory = self.w3.eth.contract(abi=art["abi"], bytecode=art["bytecode"]["object"])
         data = factory.constructor(*args).data_in_transaction
-        receipt = self.wait(self.send({"data": data}, gas=gas))
+        receipt = self.wait(self.send({"data": data}, gas=gas), timeout=180)
+        self.last_receipt = receipt
         if receipt["status"] != 1:
             raise RuntimeError(f"deployment of {name} failed")
         return self.w3.eth.contract(address=receipt["contractAddress"], abi=art["abi"])

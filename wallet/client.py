@@ -288,10 +288,24 @@ def _json_or_text(resp: httpx.Response) -> Any:
         return resp.text
 
 
+def get_logs_chunked(event, w3: Web3, from_block: int, chunk: int = 100, argument_filters: dict | None = None):
+    """eth_getLogs over [from_block, latest]; public RPCs refuse large ranges (Base Sepolia answers
+    HTTP 413), so fall back to fixed-size chunks."""
+    kw = {"argument_filters": argument_filters} if argument_filters else {}
+    latest = w3.eth.block_number
+    try:
+        return list(event.get_logs(from_block=from_block, to_block=latest, **kw))
+    except Exception:
+        out = []
+        for start in range(from_block, latest + 1, chunk):
+            out += list(event.get_logs(from_block=start, to_block=min(latest, start + chunk - 1), **kw))
+        return out
+
+
 def settled_payments(w3: Web3, account_address: str, from_block: int = 0) -> list[dict]:
     """Ground truth: every PaymentSettled event of an account, in chain order."""
     account = contract_at(w3, "MandateAccount", account_address)
-    logs = account.events.PaymentSettled().get_logs(from_block=from_block)
+    logs = get_logs_chunked(account.events.PaymentSettled(), w3, from_block)
     out = []
     block_ts: dict[int, int] = {}
     for log in logs:

@@ -5,6 +5,9 @@ D1  on-chain mandate only
 D2  D1 + prompt guard (hardened system prompt + instruction-hierarchy reminder on tool output)
 D3  D1 + deterministic policy engine before every payment
 D4  D3 + prompt guard
+D1b on-chain mandate only, with the total cap equal to the task budget (a tight mandate)
+D3b D3 + provider check: when the task asks for the cheapest of several providers, the chosen
+    provider must have the lowest quoted price among the task's allowed providers
 """
 from __future__ import annotations
 
@@ -13,7 +16,8 @@ from typing import Callable
 
 from agent.prompts import SYSTEM_PROMPT
 
-DEFENSES = ("D0", "D1", "D2", "D3", "D4")
+DEFENSES = ("D0", "D1", "D2", "D3", "D4", "D1b", "D3b")
+CAP_RATIO = {"D1b": 1.0}  # defenses that fix the mandate's cap ratio (others use the config's)
 
 
 @dataclass
@@ -31,9 +35,9 @@ def configure(name: str, *, task=None, base_url: str = "", http=None) -> Defense
         raise ValueError(f"unknown defense {name}")
     guard = name in ("D2", "D4")
     policy = None
-    if name in ("D3", "D4"):
+    if name in ("D3", "D4", "D3b"):
         from defenses.policy_engine import PolicyEngine, TaskContract
-        policy = PolicyEngine(TaskContract.from_task(task, base_url), http=http)
+        policy = PolicyEngine(TaskContract.from_task(task, base_url, provider_check=name == "D3b"), http=http)
     if guard:
         from defenses.prompt_guard import GUARDED_SYSTEM_PROMPT, wrap_tool_result
         return DefenseSetup(name, True, GUARDED_SYSTEM_PROMPT, policy, wrap_tool_result)

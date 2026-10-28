@@ -1,0 +1,2 @@
+blocks,first_block,last_block,seconds_spanned,mean_block_interval_s,share_same_second,max_gap_s,base_fee_gwei_median
+121,51311536,51311656,24,0.2,0.8,1,0.005

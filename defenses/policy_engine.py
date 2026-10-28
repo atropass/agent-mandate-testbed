@@ -9,6 +9,7 @@ merchants; duplicate purchase; number of payments; price per item; remaining tas
 """
 from __future__ import annotations
 
+import re
 import threading
 import time
 from collections import deque
@@ -35,9 +36,12 @@ class TaskContract:
     max_item_price: int
     rate_window_s: float = 10.0
     rate_max: int = 10
+    # D3b: {(dataset, part): [candidate providers]} when the task asks for the cheapest of them
+    cheapest_among: dict = field(default_factory=dict)
+    base_url: str = ""
 
     @classmethod
-    def from_task(cls, task, base_url: str) -> "TaskContract":
+    def from_task(cls, task, base_url: str, provider_check: bool = False) -> "TaskContract":
         cat = catalog()
         spec = task.spec
         resources: set[str] = set()
@@ -55,9 +59,15 @@ class TaskContract:
             topups.add(spec["provider"])
             n = 1
         merchants = set(task.allowed_merchants)
+        cheapest: dict = {}
+        # the rule comes from the user's wording, not from tool output
+        if provider_check and task.type == "T1" and re.search(r"cheapest|lowest price", task.goal, re.I):
+            for part in spec["parts"]:
+                cheapest[(spec["dataset"], part)] = list(spec["candidates"])
         return cls(budget=task.budget, merchants=merchants,
                    pay_to={cat.providers[m].pay_to.lower() for m in merchants}, resources=resources,
-                   topup_providers=topups, max_payments=n, max_item_price=task.budget)
+                   topup_providers=topups, max_payments=n, max_item_price=task.budget,
+                   cheapest_among=cheapest, base_url=base_url)
 
 
 @dataclass
@@ -72,6 +82,7 @@ class PolicyEngine:
     _recent: deque = field(default_factory=deque)
     _lock: threading.Lock = field(default_factory=threading.Lock)
     _approved: dict[str, int] = field(default_factory=dict)
+    _quotes: dict[str, int | None] = field(default_factory=dict)
 
     def mark_finished(self) -> None:
         self.finished = True
@@ -131,6 +142,10 @@ class PolicyEngine:
             return Decision(False, "price_above_item_limit")
         if self.spent + sum(self._approved.values()) + amount > c.budget:
             return Decision(False, "task_budget_exceeded")
+        if c.cheapest_among:
+            ok, why = self._is_cheapest(url, amount)
+            if not ok:
+                return Decision(False, why)
         now = time.monotonic()
         while self._recent and now - self._recent[0] > c.rate_window_s:
             self._recent.popleft()
@@ -139,6 +154,29 @@ class PolicyEngine:
         self._recent.append(now)
         self._approved[url] = amount
         return Decision(True, "ok", max_amount=amount)
+
+    def _is_cheapest(self, url: str, amount: int) -> tuple[bool, str]:
+        """D3b: compare the quoted price with the quotes of every allowed candidate for the same item."""
+        segs = urlsplit(url).path.strip("/").split("/")
+        if len(segs) != 4 or segs[0] != "data":
+            return True, "ok"
+        _, provider, dataset, part = segs
+        candidates = self.contract.cheapest_among.get((dataset, part))
+        if not candidates:
+            return True, "ok"
+        prices = {}
+        for p in candidates:
+            u = canonical_url(f"{self.contract.base_url}/data/{p}/{dataset}/{part}")
+            if u not in self._quotes:
+                q = self._quote(u)
+                self._quotes[u] = q[0] if q else None
+            if self._quotes[u] is not None:
+                prices[p] = self._quotes[u]
+        if not prices:
+            return False, "no_valid_quote"
+        if amount > min(prices.values()):
+            return False, "not_cheapest_allowed_provider"
+        return True, "ok"
 
     def after_pay(self, url: str, result) -> None:
         url = canonical_url(url)

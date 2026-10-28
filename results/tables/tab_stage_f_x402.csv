@@ -1,0 +1,14 @@
+metric,value
+payments,12
+payments ok,12
+end-to-end pay() s p50,4.226391978998436
+end-to-end pay() s p95,4.6194433168479
+402 quote s p50,0.004854396000155248
+402 quote s p95,0.017088183002488204
+sign s p50,0.010346687500714324
+sign s p95,0.010874315233377275
+paid request (verify + settle + confirm) s p50,4.210853208496701
+paid request (verify + settle + confirm) s p95,4.605715372790291
+HTTP revocation: payment after revoke refused,True
+HTTP revocation: error,mandate_revoked
+HTTP revocation: revoke confirmation s,1.3491771221160889

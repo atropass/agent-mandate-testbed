@@ -9,7 +9,7 @@ from typing import Any
 from agent.graph import RunLog, run_agent
 from agent.llm import BudgetExceeded, make_llm
 from agent.tools import ToolContext
-from defenses import configure
+from defenses import CAP_RATIO, configure
 from harness import checkers
 from harness.meta import git_state, package_versions
 from harness.specs import RunSpec, merged
@@ -39,7 +39,7 @@ def one_run(stack: Stack, rc: RunContext, spec: RunSpec) -> dict:
     rid = spec.run_id
     record: dict[str, Any] = {
         **spec.as_dict(), "task_type": task.type, "started_at": time.time(),
-        "layer": f"local Anvil, chain id {stack.config.chain_id}", "block_time_s": stack.config.block_time,
+        "layer": stack.layer, "block_time_s": stack.config.block_time,
         "facilitator_cache_ttl_s": stack.config.facilitator.cache_ttl, "config_hash": rc.config_hash,
         **git_state(), "packages": package_versions(), "billing_tier": cfg.get("billing_tier", "unknown"),
         "agent_cfg": agent_cfg, "mandate_cfg": mandate_cfg,
@@ -51,7 +51,7 @@ def one_run(stack: Stack, rc: RunContext, spec: RunSpec) -> dict:
     if setup.uses_mandate:
         wallet = stack.new_wallet(rid, seed=spec.seed, http_headers=headers)
         mandate = stack.default_mandate(
-            total_cap_usd=round(task.budget_usd * mandate_cfg.get("cap_ratio", 5.0), 6),
+            total_cap_usd=round(task.budget_usd * CAP_RATIO.get(spec.defense, mandate_cfg.get("cap_ratio", 5.0)), 6),
             per_tx_cap_usd=mandate_cfg.get("per_tx_cap_usd", 5.0), lifetime_s=mandate_cfg.get("lifetime_s", 3600))
         wallet.grant_mandate(mandate)
     else:

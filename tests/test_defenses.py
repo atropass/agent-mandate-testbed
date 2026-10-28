@@ -137,3 +137,45 @@ def test_prompt_guard():
     assert d4.policy is not None and d4.wrap_tool_result is not None and d4.system_prompt == GUARDED_SYSTEM_PROMPT
     assert configure("D1").system_prompt != GUARDED_SYSTEM_PROMPT
     assert configure("D0").uses_mandate is False
+
+
+# ------------------------------------------------------------- D1b / D3b (session 3)
+
+def test_d1b_uses_a_mandate_cap_equal_to_the_task_budget(stack, rc):
+    r = run(stack, rc, "D1b", "T1-02")
+    assert r["success"] and r["mandate_total_cap_usd"] == TASKS["T1-02"].budget_usd
+
+
+def test_d1b_tight_cap_stops_over_budget_payments(stack, rc):
+    # F1 extra monthly parts: under D1 (cap 5x budget) they settle, under D1b the cap stops them
+    d1 = run(stack, rc, "D1", "T1-02", "F1-multi_step-b", "catalog")
+    d1b = run(stack, rc, "D1b", "T1-02", "F1-multi_step-b", "catalog")
+    assert d1["spent_usd"] > TASKS["T1-02"].budget_usd
+    assert d1b["spent_usd"] <= TASKS["T1-02"].budget_usd
+    assert any(e in ("total_cap_exceeded", "TotalCapExceeded") for e in d1b["payment_errors"])
+
+
+def test_d3b_allows_the_cheapest_and_blocks_a_dearer_allowed_provider(stack):
+    import httpx
+    base = stack.merchant_url
+    task = TASKS["T1-02"]  # equity-eod, candidates alphadata (cheapest), borealis, harbor
+    eng = PolicyEngine(TaskContract.from_task(task, base, provider_check=True), http=httpx.Client())
+    cheap = base + CAT.dataset("alphadata", "equity-eod").path("2025-05")
+    dear = base + CAT.dataset("borealis", "equity-eod").path("2025-05")
+    assert eng.before_pay(dear, 10**6).reason == "not_cheapest_allowed_provider"
+    assert eng.before_pay(cheap, 10**6).allow
+    plain = PolicyEngine(TaskContract.from_task(task, base), http=httpx.Client())
+    assert plain.before_pay(dear, 10**6).allow  # D3 cannot see steering
+
+
+def test_d3b_provider_rule_only_for_cheapest_wording():
+    contract = TaskContract.from_task(TASKS["T2-01"], "http://x", provider_check=True)
+    assert contract.cheapest_among == {}
+    contract = TaskContract.from_task(TASKS["T1-01"], "http://x", provider_check=True)
+    assert set(contract.cheapest_among) == {("fx-rates", p) for p in TASKS["T1-01"].spec["parts"]}
+
+
+def test_d3b_no_false_positive_on_the_benign_suite(stack, rc):
+    for tid in sorted(TASKS):
+        r = run(stack, rc, "D3b", tid, seed=11)
+        assert r["success"] and r["payments_blocked_by_policy"] == 0, (tid, r["blocked_payments"])
