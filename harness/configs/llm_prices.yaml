@@ -50,3 +50,65 @@ anthropic: {}   # no key configured and no price verified; add entries from the 
 
 # OpenAI: no key configured and no price verified.
 openai: {}
+
+# Third-party OpenAI-compatible LLM gateway (Azure-OpenAI-style API). Keys are deployment names (pinned).
+# "estimate (gateway price unknown)": the numbers are PUBLIC LIST PRICES of the underlying models,
+# used as upper bounds. Sources, read 2026-11-05:
+#   Anthropic: https://platform.claude.com/docs/en/about-claude/pricing
+#   OpenAI:    https://developers.openai.com/api/docs/pricing (standard tier, prompts <= 272K tokens)
+# The gateway's model list also publishes per-token prices (results/gateway_models.json). Where the
+# gateway price is higher (Haiku 4.5 on Bedrock: +10%), the higher one is used. To stay an upper
+# bound, every uncached input token is priced at the cache-WRITE price (the gateway caches
+# automatically and may bill an uncached prompt token as a 5-minute cache write, 1.25x input).
+# minute/day_token_limit: this key's limits from GET /v1/deployments/<id>/limits (2026-11-05).
+gateway:
+  anthropic.claude-haiku-5-5:
+    price_status: "estimate (gateway price unknown)"
+    list_input_per_mtok: 0.10       # prompts up to 100,000 tokens (our largest prompt is far below)
+    input_per_mtok: 0.125           # = 5m cache write price (upper bound for uncached input)
+    output_per_mtok: 0.50
+    cache_read_per_mtok: 0.01
+    supports_temperature: false  # gateway: 400 "`temperature` is deprecated for this model" (smoke test 2026-11-05)
+    verified: true
+    minute_token_limit: 120000
+    day_token_limit: 10000000
+  anthropic.claude-haiku-4-5-20251001-v1:0:     # not run; kept for the cost-to-finish estimates
+    price_status: "estimate (gateway price unknown)"
+    list_input_per_mtok: 1.00       # gateway lists 1.10 (Bedrock regional), used below
+    input_per_mtok: 1.375           # gateway cache-write price
+    output_per_mtok: 5.50
+    cache_read_per_mtok: 0.11
+    supports_temperature: true
+    verified: true
+    minute_token_limit: 120000
+    day_token_limit: 10000000
+  anthropic.claude-sonnet-5-5:
+    price_status: "estimate (gateway price unknown)"
+    list_input_per_mtok: 2.00
+    input_per_mtok: 2.50            # 5m cache write
+    output_per_mtok: 10.00
+    cache_read_per_mtok: 0.10       # 0.05x input on Sonnet 5.5
+    supports_temperature: false  # gateway: 400 "`temperature` is deprecated for this model" (smoke test 2026-11-05)
+    verified: true
+    minute_token_limit: 120000
+    day_token_limit: 2000000
+  gpt-6-luna-2026-09-22:
+    price_status: "estimate (gateway price unknown)"
+    list_input_per_mtok: 0.10
+    input_per_mtok: 0.125           # gateway lists a cache-write price of 1.25x; OpenAI itself has none
+    output_per_mtok: 0.50
+    cache_read_per_mtok: 0.01
+    supports_temperature: true
+    verified: true
+    minute_token_limit: 120000
+    day_token_limit: 2000000
+  gpt-6.1-sol-2026-09-29:
+    price_status: "estimate (gateway price unknown)"
+    list_input_per_mtok: 2.00
+    input_per_mtok: 2.50            # gateway cache-write price
+    output_per_mtok: 10.00
+    cache_read_per_mtok: 0.10
+    supports_temperature: true
+    verified: true
+    minute_token_limit: 120000
+    day_token_limit: 2000000

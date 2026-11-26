@@ -1,12 +1,12 @@
 # One command per stage. Everything runs on a local Anvil chain unless stated otherwise.
-# Stages marked (API) call the Gemini API and spend money against harness/configs/budget.yaml.
+# Stages marked (API) call an LLM API (Gemini, or the gateway where stated) and spend money against harness/configs/budget.yaml.
 SHELL := /bin/bash
 FORGE := cd contracts && forge
 RUN := uv run python -m harness.run_experiment --config
 
 .PHONY: setup check build test test-contracts test-contracts-fast test-python scan-secrets invariant-stats \
         utility-mock utility-gate pilot main session3 e1 e2 e2-strong e3 e3-scripted e4 e5 e6 cost stage-f \
-        analyze reproduce audit clean
+        analyze reproduce audit clean gateway-smoke gateway-cell gateway-e4
 
 setup:            ## install pinned python deps and solidity libs
 	uv sync
@@ -77,19 +77,27 @@ session3:         ## (API) session-3 runs: D1b/D3b on E1 and E2, E4 to 30 per de
 	$(RUN) harness/configs/e2_strong_full.yaml
 	uv run python -m harness.stage_f --steps agents
 
+gateway-smoke:       ## (API, gateway) 3 benign + 1 injected task per chosen model
+	$(RUN) harness/configs/gateway_smoke.yaml
+	$(RUN) harness/configs/gateway_smoke_attack.yaml
+gateway-cell:        ## (API, gateway) one replication cell, e.g. make gateway-cell EXP=e2 MODEL=<deployment> DEF=D1
+	$(RUN) harness/configs/$(EXP)_gateway.yaml --provider gateway --model $(MODEL) --defenses $(DEF)
+gateway-e4:          ## (API, gateway) adaptive attacker against one gateway model, e.g. MODEL=<deployment> DEF=D1
+	uv run python -m harness.adaptive --provider gateway --model $(MODEL) --experiment E4_gateway --instances 30 --defenses $(DEF)
+
 cost:             ## E7 gas, Base Sepolia L1 fee (read-only), latency, throughput (no API)
 	uv run python -m harness.cost --part all
 
-stage-f:          ## Base Sepolia stage (needs a funded testnet key, see STATUS.md)
+stage-f:          ## Base Sepolia stage (needs a funded testnet key in .env)
 	uv run python -m harness.stage_f
 
-analyze:          ## tables + figures from results/raw (no API calls)
+analyze:          ## REQUIRES results/raw (not shipped): tables + figures from the raw run records (no API calls)
 	uv run python -m analysis.make_tables
 	uv run python -m analysis.make_figures
 
-reproduce: analyze audit   ## regenerate every table and figure from the saved raw logs, then audit
+reproduce: analyze audit   ## REQUIRES results/raw (not shipped): regenerate every table and figure, then audit
 
-audit:            ## numbers in the reports are backed by results; tests; no secrets; frozen test set
+audit:            ## REQUIRES results/raw (not shipped): numbers in the reports are backed by results; no secrets; frozen test set
 	uv run python scripts/audit.py
 
 clean:

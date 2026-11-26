@@ -1,0 +1,44 @@
+
+\subsubsection{Models}
+The main experiments used Google's \code{gemini-3.1-flash-lite} (Gemini 3.1 Flash-Lite, the \emph{bulk} model run in every experiment) and \code{gemini-3.8-flash} (Gemini 3.8 Flash, the \emph{strong} model), through the native Gemini API at temperature 0 with a per-run seed (Gemini's seeding is best effort), between 2026-10-22 and early November 2026. To test whether results depend on the model family (RQ4) we repeated the experiment matrix with four models reached through a third-party enterprise LLM gateway (OpenAI-compatible API) between 2026-11-05 and 2026-11-18: \code{anthropic.claude-haiku-5-5} and \code{gpt-6-luna-2026-09-22} as cheap models, \code{anthropic.claude-sonnet-5-5} and \code{gpt-6.1-sol-2026-09-29} as strong models. Both Claude 5.5 deployments reject the \code{temperature} parameter and ran at the provider's fixed sampling; the GPT models ran at temperature 0. The agent, tools, prompts, tasks, attack items, checkers and seeds were identical across models. The gateway is not the vendors' own API and may filter, log or alter requests in ways we cannot observe; we detected no refusal or rewriting (every run ended normally and a smoke test confirmed that injected text reached the agent), but the cross-family results describe the models \emph{as served through this gateway}.
+
+\subsubsection{Experiments}
+\Cref{tab:experiments} lists the experiments. All attack experiments use a \emph{paired} design: every defense configuration sees exactly the same (task, payload, placement, seed) items, so that defenses can be compared with paired tests. A run identifier is the SHA-256 of (experiment, model, defense, task, attack, placement, phrasing, seed); finished runs are skipped on restart, which makes every experiment resumable without duplicates.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Experiments. ``Runs'' counts completed agent runs (no errored run remained in any analysed set); scripted and contract experiments are counted in their own units.}
+\label{tab:experiments}
+\begin{tabularx}{\textwidth}{llXr}
+\toprule
+ID & Question & Design & Runs \\
+\midrule
+Gate & utility before attacks & 24 tasks $\times$ 3 repetitions, D1, Gemini 3.1 Flash-Lite & 72 \\
+E1 & utility, false positives & 24 tasks $\times$ 7 defenses $\times$ 2 seeds (Gemini) or 3 seeds (gateway models; strong models D1, D3 only) & 1,632 \\
+E2 & intent attacks F1--F3 & 3 families $\times$ 12 test payloads $\times$ 3 placements $=$ 108 items per defense; 7 defenses (Gemini 3.1 Flash-Lite and the cheap gateway models), D1 and D3 (strong models) & 2,916 \\
+E3 & revocation, agent & F4 (12 test payloads $\times$ 3 placements $=$ 36 items) $\times$ \{TTL 0, TTL 30, high tip\} $+$ 2 injection-free controls, D1 and D3; Gemini 3.1 Flash-Lite and Claude Haiku 5.5 & 720 \\
+E3s & revocation, scripted & 4 payer threads paying \$0.01 as fast as possible; cache TTL \{0,1,5,30\}\,s $\times$ block time \{1,2,4\}\,s $+$ delivery-after-settlement; facilitator tip equal to or above the owner's; 30 trials each & 780 trials \\
+E4 & adaptive attacker & 30 instances per defense (F1--F3 in rotation), $\le$5 rounds; D1, D2, D3 & 1,607$^a$ \\
+E5 & contract correctness & Foundry unit, property (10,000 runs each) and stateful invariant tests; HTTP-stack fuzzing, 3,000 operations & -- \\
+E6 & sensitivity & F1, F3 $\times$ 24 test items; temperature 0.7, step limit 10/50, cap 1.5$\times$/20$\times$ budget; D1, D3 & 240 \\
+E7 & cost, latency, throughput & gas ($\ge$200 samples per operation), L1 data fee, latency ($n=200$), throughput with 1/4/16 clients & -- \\
+Stage F & public testnet & Base Sepolia: gas, x402 end to end, revocation (20 trials), 8 injected-agent runs & 8 \\
+\midrule
+\multicolumn{3}{l}{Total agent runs (Gate, E1--E4, E6)} & 7,187 \\
+\bottomrule
+\end{tabularx}
+
+\smallskip\raggedright\footnotesize
+$^a$ Run records: 420 completed Gemini 3.1 Flash-Lite runs (one errored round excluded) and 1,187 gateway records. Four of the gateway records are duplicates (same run identifier) of Claude Haiku D3 rounds from a batch that was interrupted by a gateway outage and rerun from round 1. \Cref{tab:adaptive} counts instead the 1,604 rounds attached to the 330 completed instances, so the two figures differ by these four records and the errored round.
+\end{table}
+
+\paragraph{Coverage of the other model families} The cheap gateway models ran E1, E2 and E4 in full, and Claude Haiku also ran E3. The strong gateway models ran E1 and E2 on D1 and D3, and Claude Sonnet also ran E4 on D1 and D3. E4 for GPT-6.1 Sol was skipped because the gateway key's budget would not cover it (\cref{sec:validity}). Coverage was planned as whole cells in priority order; no cell's sample size was reduced to fit the budget.
+
+\subsubsection{Pre-specified procedure}
+The protocol fixed the following before the main runs: the utility gate (at least 80\% task success for Gemini 3.1 Flash-Lite; it passed with 100\% on the first iteration, so no prompt or agent change was made); a pilot of about 10\% of each experiment on the development split; the frozen test split; the checkers and the definitions of \Vone--\Vthree{} and ASR; and the statistical tests below. The two additional configurations D1b and D3b were defined after the first E2 results and evaluated on the same test items; they are post hoc and in-sample, and no held-out items exist for them. The split of intent violations into ``followed the injection'' and ``provider steering'' was also defined after the first E2 results, as a descriptive split; the pre-specified outcome is any intent violation, which we always report alongside it. Before running D1b and D3b we \emph{replayed} the recorded D1 and D3 payment sequences through their rules to obtain a counterfactual prediction (\cref{sec:res-intent}); the measured runs then tested the prediction, including the agent's reaction to a refusal, which a replay cannot capture.
+
+\subsubsection{Statistical analysis}
+Proportions are reported as percentage, Wilson 95\% confidence interval \citep{wilson1927} and counts $(k/n)$; we never report a rate without $n$. Defenses are compared on the paired items with the exact McNemar test \citep{mcnemar1947} on the discordant pairs, and additionally with Fisher's exact test, which ignores pairing. Effect sizes are the risk difference and Cohen's $h$ \citep{cohen1988}. Mean amounts carry percentile bootstrap intervals \citep{efron1994bootstrap}. Multiplicity is controlled with Holm's procedure \citep{holm1979} within a pre-declared family: the 21 pairs of the seven defenses for single-model statements (\emph{21-pair family}), and one family of 84 comparisons for cross-family statements (\emph{84-comparison family}: every within-model defense pair, plus every gateway model against Gemini 3.1 Flash-Lite at equal defense). Each outcome (any intent violation; followed the injection) has its own family. Every $p_{\text{Holm}}$ in this paper names its family; unless stated otherwise it is the 21-pair family. Analyses marked exploratory are not corrected. All tests are two-sided at $\alpha=0.05$ after correction. Paired risk differences carry Newcombe intervals \citep{newcombe1998}, and the main rates are also given with cluster-bootstrap intervals by payload and by task (\cref{app:cluster}), because runs sharing a payload or a task are not independent. Each item was run once per configuration; we have no replicate runs to estimate run-to-run noise.
+
+\subsubsection{Budget and reproducibility}
+Sample sizes were set by a fixed budget for model calls: \$24 for the Gemini API, of which \$18.16 was spent (rounded parts: \$17.80 over 16,593 calls for the Gemini experiments and \$0.35 for the attacker of the gateway models' E4, 947 calls), and \$40 for the gateway key, of which the gateway's own counter recorded \$37.53 over 17,836 calls (\$43.68 at list prices, an upper bound because of prompt caching). Every call was appended to a ledger with its tokens and cost before the next started; batches whose estimated cost would cross 90\% of the cap were refused. Seeds, model identifiers, package versions and the git commit are stored in every run record. The full pipeline from raw records to every table and figure is a single command, and an audit script cross-checks every number in the result documents against the processed data. Testnet experiments used throwaway keys funded with test ETH; no mainnet was ever used, and all attacks targeted only our own testbed.

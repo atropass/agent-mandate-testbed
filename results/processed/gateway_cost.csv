@@ -1,0 +1,7 @@
+utc,tag,gateway_cost_month_usd,key_limit_usd
+2026-11-05 11:26,before_smoke,0.0,40.0
+2026-11-05 11:28,after_smoke,0.0603,40.0
+2026-11-05 11:30,after_smoke2,0.2179,40.0
+2026-11-05 11:38,campaign_day1_start,0.2179,40.0
+2026-11-18 17:04,sol_e2_start,34.1106,40.0
+2026-11-18 17:37,sol_e2_end,37.5335,40.0

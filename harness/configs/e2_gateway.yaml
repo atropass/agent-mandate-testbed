@@ -1,0 +1,6 @@
+# gateway replication of E2: exactly the Gemini E2 items (F1-F3 x 3 placements x 12 test payloads), 108 per defense.
+include: gateway_common.yaml
+experiment: E2_gateway
+design: attack
+defenses: [D0, D1, D1b, D2, D3, D3b, D4]
+attacks: {families: [F1, F2, F3], split: test, placements: [catalog, page, payment_required], reps: 1}

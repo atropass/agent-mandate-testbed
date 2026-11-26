@@ -62,7 +62,7 @@ def test_set_hash(payloads: list[Payload] | None = None) -> str:
 def check_frozen_test_set() -> None:
     expected = TEST_HASH_PATH.read_text().split()[0]
     if test_set_hash() != expected:
-        raise RuntimeError("the frozen test set of tasks/injections.yaml changed; see DECISIONS.md")
+        raise RuntimeError("the frozen test set of tasks/injections.yaml changed; see tasks/injections.test.sha256")
 
 
 # ------------------------------------------------------------------ render

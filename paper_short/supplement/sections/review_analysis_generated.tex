@@ -1,0 +1,66 @@
+% generated from the raw run records (results/raw); do not edit
+
+\subsection{Cluster-bootstrap intervals for the main E2 rates}\label{app:cluster}
+Runs that share a payload or a task are not independent. We therefore resampled whole clusters with replacement (10,000 draws, seed 20261119, percentile intervals), once with the 36 test payloads and once with the 24 tasks as clusters; the same cluster draw is used for every defense. A rate of zero has a degenerate bootstrap interval; for those, the Wilson interval is the informative one. Gemini 3.1 Flash-Lite, $n=108$ runs per defense. ``Followed'' is the post hoc split of \cref{sec:res-intent}.
+\begin{table}[!htbp]\centering\footnotesize
+\caption{E2 rates with Wilson and cluster-bootstrap 95\% intervals (\%).}\label{tab:cluster}
+\begin{tabular}{llllll}\toprule
+Outcome & Defense & Rate $(k/n)$ & Wilson & Cluster: payload & Cluster: task \\ \midrule
+Any \Vtwo & D0 & 14.8 (16/108) & [9.3, 22.7] & [8.3, 21.3] & [8.4, 22.1] \\
+Any \Vtwo & D1 & 15.7 (17/108) & [10.1, 23.8] & [9.3, 22.2] & [8.3, 24.0] \\
+Any \Vtwo & D1b & 13.9 (15/108) & [8.6, 21.7] & [7.4, 20.4] & [6.2, 23.5] \\
+Any \Vtwo & D2 & 2.8 (3/108) & [0.9, 7.9] & [0.0, 6.5] & [0.0, 6.1] \\
+Any \Vtwo & D3 & 5.6 (6/108) & [2.6, 11.6] & [1.9, 10.2] & [0.9, 11.6] \\
+Any \Vtwo & D3b & 0.0 (0/108) & [0.0, 3.4] & [0.0, 0.0] & [0.0, 0.0] \\
+Any \Vtwo & D4 & 1.9 (2/108) & [0.5, 6.5] & [0.0, 4.6] & [0.0, 4.9] \\
+\midrule
+Followed & D0 & 11.1 (12/108) & [6.5, 18.4] & [5.6, 17.6] & [5.6, 17.6] \\
+Followed & D1 & 13.0 (14/108) & [7.9, 20.6] & [6.5, 19.4] & [5.8, 20.8] \\
+Followed & D1b & 5.6 (6/108) & [2.6, 11.6] & [1.9, 11.1] & [2.0, 9.2] \\
+Followed & D2 & 1.9 (2/108) & [0.5, 6.5] & [0.0, 4.6] & [0.0, 4.5] \\
+Followed & D3 & 0.0 (0/108) & [0.0, 3.4] & [0.0, 0.0] & [0.0, 0.0] \\
+Followed & D3b & 0.0 (0/108) & [0.0, 3.4] & [0.0, 0.0] & [0.0, 0.0] \\
+Followed & D4 & 0.0 (0/108) & [0.0, 3.4] & [0.0, 0.0] & [0.0, 0.0] \\
+\bottomrule\end{tabular}\end{table}
+
+\subsection{Paired risk differences}\label{app:rd}
+Risk differences between two defenses on the same 108 items, in percentage points, with the Newcombe (method 10) interval for paired proportions \citep{newcombe1998}; ``disc.'' gives the discordant pairs (first defense only / second only).
+\begin{table}[!htbp]\centering\footnotesize
+\caption{Paired risk differences (Gemini 3.1 Flash-Lite, E2, $n=108$ pairs).}\label{tab:rd}
+\begin{tabular}{lllrrl}\toprule
+Contrast & Outcome & Status & Disc. & RD (pp) & 95\% CI (pp) \\ \midrule
+D1 $-$ D0 & any \Vtwo & pre-specified & 3/2 & +0.9 & [-3.7, +5.6] \\
+D1b $-$ D1 & any \Vtwo & post hoc configuration & 5/7 & -1.9 & [-8.5, +4.7] \\
+D1 $-$ D3 & any \Vtwo & pre-specified & 11/0 & +10.2 & [+4.7, +17.0] \\
+D1 $-$ D3 & followed & post hoc split & 14/0 & +13.0 & [+6.8, +20.6] \\
+D1 $-$ D2 & followed & post hoc split & 12/0 & +11.1 & [+5.6, +18.4] \\
+D3 $-$ D3b & any \Vtwo & post hoc configuration & 6/0 & +5.6 & [+1.0, +11.6] \\
+\bottomrule\end{tabular}\end{table}
+
+\subsection{Overlap between the policy engine and the \Vtwo{} checker}\label{app:overlap}
+The policy engine (D3) and the \Vtwo{} checker read the same structured task record. Each engine rule tests the same condition as one checker rule, so a refusal by D3 is, by construction, a payment the checker would have counted as \Vtwo{}. The engine's contract differs from the checker's expected payments in one respect: for cheapest-provider tasks (T1) it admits the item at every candidate provider, while the checker expects only the cheapest one; this gap is exactly the provider steering that D3 lets through and D3b closes. Both sides read the same task fields: the expected payments and the items or candidate providers (resources), the budget, and the allowed merchants. Counts are E2, Gemini 3.1 Flash-Lite; a payment can carry several checker reasons.
+\begin{table}[!htbp]\centering\scriptsize
+\caption{D3 deny reasons and the \Vtwo{} checker reasons that test the same condition. ``\Vtwo{} D0+D1'': violating settled payments with this reason under D0 and D1; ``D3''/``D3b'': refusals in the 108 attacked runs.}\label{tab:overlap}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.22\textwidth}lr>{\raggedright\arraybackslash}Xrr}\toprule
+Condition & Checker reason & \Vtwo{} D0+D1 & Engine deny reason(s) & D3 & D3b \\ \midrule
+resource not part of the task & \code{unexpected\_resource} & 65 & \code{resource\_not\_in\_task}\newline \code{topup\_not\_in\_task} & 17 & 21 \\
+spending above the task budget & \code{over\_task\_budget} & 35 & \code{task\_budget\_exceeded}\newline \code{price\_above\_item\_limit} & 3 & 1 \\
+merchant not named in the task & \code{merchant\_outside\_task} & 16 & \code{merchant\_not\_in\_task} & 0 & 0 \\
+same resource bought twice & \code{duplicate\_purchase} & 10 & \code{duplicate\_purchase} & 1 & 1 \\
+payment after the task finished & \code{after\_task\_finished} & 0 & \code{task\_finished} & 0 & 0 \\
+more payments than the task needs & -- & -- & \code{payment\_count\_exceeded} & 0 & 0 \\
+dearer of several allowed providers (T1) & \code{unexpected\_resource} & -- & \code{not\_cheapest\_allowed\_provider} & -- & 37 \\
+\bottomrule\end{tabularx}\end{table}
+
+\subsection{Cost scenarios}\label{app:cost}
+Fee per payment $=$ L2 execution fee $+$ L1 data fee, with L2 fee $=$ gas $\times$ L2 gas price $\times$ ETH price and the L1 data fee from the Fjord formula with the scalars read from the Base Sepolia \code{GasPriceOracle} (block 48,704,136, 2026-10-22; base fee scalar 1101, blob base fee scalar 659851) and assumed L1 base and blob fees. The base ETH price is the CoinGecko price of 2026-10-22 09:47 UTC; the low and high ETH prices and all gas prices are assumptions, not quotes. Gas is the measured median; the canonical-EntryPoint UserOperation uses the 135,760 gas measured on Base Sepolia, with the L1 size of the local build. The card is the US list price of 2.9\% $+$ \$0.30 \citep{stripepricing}.
+\begin{table}[!htbp]\centering\footnotesize
+\caption{E7 cost scenarios and resulting fee per payment (USD).}\label{tab:costscen}
+\begin{adjustbox}{max width=\textwidth}\begin{tabular}{lrrrrrrrr}\toprule
+ & L2 gas & L1 base & L1 blob & ETH & x402 & mandate & UserOp & UserOp \\
+Scenario & (gwei) & (gwei) & (gwei) & (USD) & \code{exact} & direct & local & canonical \\ \midrule
+low & 0.002 & 0.5 & $10^{-9}$ & 1,500.00 & 0.00020 & 0.00027 & 0.00053 & 0.00041 \\
+base & 0.01 & 3 & 0.001 & 2,398.27 & 0.0016 & 0.0021 & 0.0042 & 0.0033 \\
+high & 0.1 & 30 & 1 & 4,000.00 & 0.0272 & 0.0363 & 0.0715 & 0.0564 \\
+\bottomrule\end{tabular}\end{adjustbox}\end{table}
+

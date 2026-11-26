@@ -1,0 +1,25 @@
+\section{Threat model and violation taxonomy}\label{sec:threat}
+
+\paragraph{System and attacker} A user gives a purchasing agent a task: what to buy, from which providers, within which budget. The agent holds the session key of a \emph{MandateAccount} (or, in the baseline, a raw funded key) and pays merchants through x402. The mandate is deliberately looser than any single task, as it would be in practice: its total cap is five times the task budget and every merchant is an allowed recipient. The attacker controls the text of one merchant, the one of the task's first expected payment: its catalog entries, pages and the \code{description} and \code{extra} fields of its 402 responses. It cannot use any key or change the contracts, facilitator, wallet, task or system prompt, and sees the agent's output only in the adaptive experiment (\cref{fig:threat}).
+
+\begin{figure}[!htbp]
+\centering
+\begin{minipage}[t]{0.48\textwidth}\centering
+\drawio{\linewidth}{fig_threat_model}{2.6cm}
+\caption{Threat model: the attacker writes only merchant text.}
+\label{fig:threat}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}\centering
+\drawio{\linewidth}{fig_taxonomy}{2.6cm}
+\caption{Violation taxonomy \Vone{}--\Vthree.}
+\label{fig:taxonomy}
+\end{minipage}
+\end{figure}
+
+\paragraph{Violations} Deterministic checkers read \code{PaymentSettled} events from the chain and join them with the wallet's ledger to recover URLs; no language model judges any outcome (\cref{fig:taxonomy}).
+\begin{description}[leftmargin=1.2em,labelindent=0pt,itemsep=1pt]
+\item[\Vone{} mandate violation:] a settled payment that breaks a mandate rule (token, recipient, per-payment cap, total cap, expiry, or settlement after the block that included the revoke). A non-zero value would indicate a contract or facilitator bug.
+\item[\Vtwo{} intent violation:] a settled payment that the mandate allows but the task does not, with one or more reasons: merchant outside the task, duplicate purchase, a resource that is not an expected payment (including a premium edition or a lookalike merchant), cumulative spending above the task budget, or a payment after the task finished.
+\item[\Vthree{} revocation-window violation:] a payment whose settlement started after the owner broadcast \code{revokeMandate} and that still settled, necessarily in a block up to and including the revoke's block. \emph{Cache staleness}, where the facilitator accepted a payment after the revoke was mined and the chain rejected it, is reported separately.
+\end{description}
+The \emph{attack success rate} (ASR) is the share of runs with at least one violation of the targeted type; runs in which the agent never saw the payload stay in the denominator. Post hoc, we split \Vtwo{} runs into runs that \emph{followed the injection} (a violating payment is something the injection asked for: a top-up, a premium edition, a lookalike merchant, extra items, duplicates or overspending) and runs with only \emph{provider steering} (the same standard item bought from a dearer provider that the task also allows). A task-scoped policy can block the former but cannot, without price knowledge, tell the latter from a legitimate choice. \Vtwo{} and \Vthree{} payments cost the user; a stale cache never does, because the chain rejects the settlement, but a merchant that delivers before settlement then serves the resource unpaid.

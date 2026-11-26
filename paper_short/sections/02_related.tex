@@ -1,0 +1,30 @@
+\section{Background and related work}\label{sec:related}
+
+\paragraph{Standards} In ERC-4337 \citep{eip4337} an account is a contract with its own validation logic, invoked by a singleton \emph{EntryPoint} that validates and then executes \emph{UserOperations}. A \emph{session key} acts within limits the owner sets and the account enforces \citep{erc7715,erc7710}; we call these limits a \emph{mandate}. In x402 \citep{x402whitepaper} a server answers \code{402} with payment requirements (amount, recipient \code{payTo}, and free-text \code{description} and \code{extra} fields); the client signs a payment and retries, and a \emph{facilitator} verifies and settles it on chain. \supp{1} gives details.
+
+\paragraph{Prompt injection and defenses} Instructions in retrieved content hijack LLM-integrated applications \citep{greshake2023indirect}; benchmarks such as AgentDojo \citep{debenedetti2024agentdojo} and InjecAgent \citep{zhan2024injecagent} score attacker-chosen tool calls in simulated environments, without a wallet that enforces its own rules. System-level defenses constrain what the agent can do whatever the model wants \citep{debenedetti2025camel,beurerkellner2025patterns}. \citet{zuvic2026capability} find that agent frameworks, including a payments toolkit, do not re-check model-emitted calls against their arguments and propose a per-call decision point (ScopeGate). Our policy engine is such a decision point for payments; it adds a contract scoped to the current task, checks against the machine-readable quote rather than free text, and evaluation against settled payments.
+
+\paragraph{Agent payments} \citet{debi2026whispers} show that injected text manipulates an AP2 shopping agent. \citet{li2026fiveattacks} and \citet{ling2026freeriding} attack x402 at the protocol level (cross-resource substitution, duplicate settlement, allowance overdraft) with a client or merchant as the attacker. \citet{patlan2025fake} trigger unauthorised transfers by Web3 agents through fake memories, without wallet-enforced mandates or revocation. \Cref{tab:positioning} summarises the comparison.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Positioning against the closest prior work. \checkmark: covered; (\checkmark): partially; --: not covered.}
+\label{tab:positioning}
+\begin{adjustbox}{max width=\textwidth}\begin{tabular}{lcccccc}
+\toprule
+ & LLM agent & payments & on-chain & violation & revocation & multi- \\
+ & attacked & settled & mandate & taxonomy & measured & family \\
+\midrule
+AgentDojo \citep{debenedetti2024agentdojo} & \checkmark & (\checkmark)$^a$ & -- & -- & -- & \checkmark \\
+Fake memories / CrAIBench \citep{patlan2025fake} & \checkmark & (\checkmark)$^d$ & -- & -- & -- & \checkmark \\
+InjecAgent \citep{zhan2024injecagent} & \checkmark & -- & -- & -- & -- & \checkmark \\
+Whispers of Wealth \citep{debi2026whispers} & \checkmark & (\checkmark)$^b$ & -- & -- & -- & -- \\
+x402 attacks \citep{li2026fiveattacks,ling2026freeriding} & -- & \checkmark & -- & (\checkmark) & -- & n/a \\
+ScopeGate \citep{zuvic2026capability} & \checkmark & (\checkmark)$^c$ & -- & -- & -- & (\checkmark) \\
+\textbf{This work} & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}\end{adjustbox}
+
+\smallskip\raggedright
+$^a$ simulated bank transfers; $^b$ AP2 checkout, card rails; $^c$ payout tool call, no settlement; $^d$ simulated blockchain tasks plus one Sepolia transaction.
+\end{table}

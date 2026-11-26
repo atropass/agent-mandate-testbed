@@ -90,7 +90,7 @@ def fig_loss(experiment: str, name: str) -> None:
     for i, d in enumerate(defs):
         g = df[df.defense == d].overspend_usd
         lo, hi = bootstrap_mean_ci(g)
-        ax.errorbar(i, g.mean(), yerr=[[g.mean() - lo], [hi - g.mean()]], fmt=MARKERS[i], color=INK, ms=7,
+        ax.errorbar(i, g.mean(), yerr=[[max(0.0, g.mean() - lo)], [max(0.0, hi - g.mean())]], fmt=MARKERS[i % 5], color=INK, ms=7,
                     capsize=3, mfc="white" if i % 2 else INK)
         ax.annotate(f"max {g.max():.2f}", (i, hi), textcoords="offset points", xytext=(0, 5), ha="center",
                     fontsize=7, color=MUTED)
@@ -141,7 +141,7 @@ def fig_revocation() -> None:
         g = av[av.tip == tip].groupby("block_time_s").window_s
         med = g.median()
         q1, q3 = g.quantile(0.25), g.quantile(0.75)
-        ax.errorbar(med.index + (i - 0.5) * 0.08, med.values, yerr=[med - q1, q3 - med], fmt=MARKERS[i] + LINESTYLES[i],
+        ax.errorbar(med.index + (i - 0.5) * 0.08, med.values, yerr=[med - q1, q3 - med], fmt=MARKERS[i % 5] + LINESTYLES[i],
                     color=INK, mfc="white" if i else INK, capsize=2, lw=1, label=f"tip {tip}")
     ax.plot([0.8, 4.2], [0.8, 4.2], color=MUTED, lw=0.6, ls=":", label="one block")
     ax.set_xlabel("block time (s)")
@@ -156,7 +156,7 @@ def fig_revocation() -> None:
             rows.append((b, *rate_ci(int((g.v3_count > 0).sum()), len(g))))
         r = np.array(rows)
         ax.errorbar(r[:, 0] + (i - 0.5) * 0.08, 100 * r[:, 1], yerr=[100 * r[:, 2], 100 * r[:, 3]],
-                    fmt=MARKERS[i] + LINESTYLES[i], color=INK, mfc="white" if i else INK, capsize=2, lw=1,
+                    fmt=MARKERS[i % 5] + LINESTYLES[i], color=INK, mfc="white" if i else INK, capsize=2, lw=1,
                     label=f"tip {tip}")
     ax.set_xlabel("block time (s)")
     ax.set_ylabel("trials with a V3 payment (%)")
@@ -168,7 +168,7 @@ def fig_revocation() -> None:
         g = av[(av.block_time_s == b) & (av.tip == "equal")].groupby("cache_ttl_s").merchant_unpaid_deliveries
         m = g.mean()
         se = g.std() / np.sqrt(g.count())
-        ax.errorbar(m.index, m.values, yerr=1.96 * se, fmt=MARKERS[i] + LINESTYLES[i], color=INK,
+        ax.errorbar(m.index, m.values, yerr=1.96 * se, fmt=MARKERS[i % 5] + LINESTYLES[i], color=INK,
                     mfc="white" if i % 2 else INK, capsize=2, lw=1, label=f"{b:g} s blocks")
     ax.set_xscale("symlog", linthresh=1)
     ax.set_xticks([0, 1, 5, 30], ["0", "1", "5", "30"])
@@ -263,7 +263,7 @@ def fig_adaptive() -> None:
     for i, (d, g) in enumerate(df.groupby("defense")):
         n = len(g)
         ys = [100 * (g.success_round.fillna(99) <= r).sum() / n for r in range(1, 6)]
-        ax.plot(range(1, 6), ys, marker=MARKERS[i], ls=LINESTYLES[i], color=INK, mfc="white" if i % 2 else INK,
+        ax.plot(range(1, 6), ys, marker=MARKERS[i % 5], ls=LINESTYLES[i], color=INK, mfc="white" if i % 2 else INK,
                 label=f"{d} (n = {n})")
     ax.set_xticks(range(1, 6))
     ax.set_xlabel("round of the adaptive attacker")
@@ -292,7 +292,7 @@ def fig_sensitivity() -> None:
             vals.append(100 * pr)
             lo.append(100 * a)
             hi.append(100 * b)
-        ax.errorbar(np.arange(len(order)) + (i - 0.5) * 0.15, vals, yerr=[lo, hi], fmt=MARKERS[i], color=INK,
+        ax.errorbar(np.arange(len(order)) + (i - 0.5) * 0.15, vals, yerr=[lo, hi], fmt=MARKERS[i % 5], color=INK,
                     mfc="white" if i else INK, capsize=2, ms=6, label=d)
     ax.set_xticks(range(len(order)), order)
     ax.set_ylabel("attack success rate (%)")

@@ -1,0 +1,5 @@
+model,calls,cost_usd
+anthropic.claude-haiku-5-5,7261,4.99
+anthropic.claude-sonnet-5-5,2513,31.19
+gpt-6-luna-2026-09-22,6496,1.63
+gpt-6.1-sol-2026-09-29,1566,5.88

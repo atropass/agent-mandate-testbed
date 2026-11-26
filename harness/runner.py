@@ -84,6 +84,8 @@ def one_run(stack: Stack, rc: RunContext, spec: RunSpec) -> dict:
     finally:
         log.close()
         ctx.close()
+        if hasattr(llm, "close"):
+            llm.close()
         policy_http.close()
         if hooks:
             hooks.finish()

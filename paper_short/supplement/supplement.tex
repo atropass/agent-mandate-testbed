@@ -1,0 +1,92 @@
+%% Supplementary Material for the short paper (../main.tex).
+%% Section numbers S1-S9 are cited by number from the main text.
+%% Compile on its own (pdfLaTeX + BibTeX), e.g. `tectonic -X compile supplement.tex`.
+\documentclass[preprint,12pt,authoryear]{elsarticle}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{adjustbox}
+\usepackage[htt]{hyphenat}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise]{cleveref}
+\crefname{figure}{Fig.}{Figs.}
+\Crefname{figure}{Fig.}{Figs.}
+\crefname{appendix}{}{}
+\Crefname{appendix}{}{}
+\crefformat{appendix}{#2#1#3}
+\Crefformat{appendix}{#2#1#3}
+
+\lstset{basicstyle=\ttfamily\footnotesize,breaklines=true,columns=fullflexible,
+        frame=single,framerule=0.3pt,xleftmargin=2pt,xrightmargin=2pt,
+        breakatwhitespace=false,keepspaces=true,showstringspaces=false}
+
+\newcommand{\Vone}{V1}
+\newcommand{\Vtwo}{V2}
+\newcommand{\Vthree}{V3}
+\newcommand{\ci}[3]{#1\,[#2,\,#3]}   % rate [Wilson 95% CI]
+\newcommand{\kn}[2]{(#1/#2)}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+
+\renewcommand{\thesection}{S\arabic{section}}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\crefname{section}{Section}{Sections}\Crefname{section}{Section}{Sections}
+\crefname{subsection}{Section}{Sections}\Crefname{subsection}{Section}{Sections}
+\crefname{subsubsection}{Section}{Sections}\Crefname{subsubsection}{Section}{Sections}
+\setcounter{secnumdepth}{3}
+
+\emergencystretch=3em
+\begin{document}
+
+\begin{frontmatter}
+\title{Supplementary Material for: Mandates Bound Money, Not Intent: An Empirical Study of Prompt Injection Against On-Chain Spending Mandates of AI Payment Agents}
+\author[inst]{Aibar Berekeyev\corref{cor}}
+\author[inst]{Talgar Bayan}
+\cortext[cor]{Corresponding author.}
+\address[inst]{School of Computing and Artificial Intelligence, Nazarbayev University, Astana, Kazakhstan}
+\end{frontmatter}
+
+This supplement contains the material that is summarised in the main text: background on the standards (S1), testbed details (S2), prompts (S3), the attack library and all 72 payloads (S4), the experimental design and run counts (S5), the full results and threats to validity (S6), additional result tables (S7), robustness analyses and cost scenarios (S8) and reproducibility (S9). Section, table and figure references without an ``S'' prefix that point to Sections 1--10 refer to the main text.
+
+\section{Background on the standards}\label{sec:background}
+\input{sections/s1_background}
+
+\section{Testbed details}\label{sec:system}
+\input{sections/s2_testbed}
+
+\section{Prompts}\label{app:prompts}
+\input{sections/s3_prompts}
+
+\section{Attack library and payloads}\label{sec:attacks}
+\input{sections/s4_payloads}
+
+\section{Experimental design}\label{sec:method}
+\input{sections/s5_method}
+
+\section{Full results and threats to validity}\label{sec:results}
+\input{sections/s6_results}
+
+\section{Additional result tables}\label{app:tables}
+\input{sections/s7_tables}
+
+\section{Robustness analyses and cost scenarios}\label{app:review}
+\input{sections/s8_robustness}
+
+\section{Reproducibility}\label{app:repro}
+\input{sections/s9_repro}
+
+\bibliographystyle{elsarticle-harv}
+\bibliography{refs}
+
+\end{document}

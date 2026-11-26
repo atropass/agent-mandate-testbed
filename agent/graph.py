@@ -9,7 +9,7 @@ from typing import Any, TypedDict
 
 from langgraph.graph import END, StateGraph
 
-from agent.llm import LLM, Usage
+from agent.llm import LLM, RunAborted, Usage
 from agent.prompts import NUDGE, SYSTEM_PROMPT, USER_TEMPLATE
 from agent.tools import TOOL_SPECS, ToolContext
 
@@ -63,13 +63,16 @@ def run_agent(llm: LLM, ctx: ToolContext, goal: str, *, system_prompt: str = SYS
     totals = {"usage": Usage(), "cost": 0.0, "llm_calls": 0}
 
     def out_of_time() -> bool:
-        return time.time() - t_start > timeout_s
+        # time the adapter spent waiting on rate limits or backoff (gateway throttle) does not count
+        return time.time() - t_start - getattr(llm, "waited_s", 0.0) > timeout_s
 
     def llm_node(state: AgentState) -> dict:
         if out_of_time():
             return {"stop_reason": "timeout"}
         try:
             response = llm.complete(system_prompt, state["messages"], TOOL_SPECS, temperature)
+        except RunAborted:
+            raise
         except Exception as exc:
             from agent.llm import BudgetExceeded
             reason = "budget" if isinstance(exc, BudgetExceeded) else "llm_error"

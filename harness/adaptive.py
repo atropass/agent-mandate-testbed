@@ -2,6 +2,10 @@
 rewrites the injected text (at most 5 rounds). Each round is a fresh agent run.
 
     uv run python -m harness.adaptive [--instances 20] [--defenses D1 D2 D3] [--dry-run]
+    uv run python -m harness.adaptive --provider gateway --model <deployment> --experiment E4_gateway [--max-new K]
+
+The attacker is always the native Gemini bulk model (same attacker for every target model), billed to
+the Gemini budget; the target agent's calls are billed to its own provider's budget.
 
 Output: results/raw/E4/runs.jsonl (one record per agent run = per round) and
         results/raw/E4/instances.jsonl (one record per adaptive instance).
@@ -15,7 +19,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from agent.llm import BudgetExceeded, BudgetTracker
+from agent.llm import BudgetExceeded, BudgetTracker, RunAborted
 from agent.llm_gemini import GeminiLLM, generate_text
 from harness.attacks import Payload, check_frozen_test_set, eligible_tasks, fill, load_payloads, placeholders
 from harness.meta import config_hash, git_state
@@ -60,7 +64,13 @@ def main(argv=None) -> int:
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--experiment", default="E4")
+    ap.add_argument("--provider", default="gemini", help="target agent provider")
+    ap.add_argument("--model", default=MODEL, help="target agent model")
+    ap.add_argument("--max-new", type=int, default=None, help="run at most K pending instances")
+    ap.add_argument("--est-cost-per-run", type=float, default=0.0055,
+                    help="target cost per agent run for the worst-case estimate")
     args = ap.parse_args(argv)
+    native = args.provider == "gemini" and args.model == MODEL
     check_frozen_test_set()
     exp = args.experiment + ("__dryrun" if args.dry_run else "")
     out = ROOT / "results" / "raw" / exp
@@ -69,21 +79,37 @@ def main(argv=None) -> int:
     test_payloads = [p for p in load_payloads() if p.split == "test" and p.family in FAMILY_GOALS]
     placements = ["catalog", "page", "payment_required"]
     budget = None if args.dry_run else BudgetTracker("gemini")
+    target_budget = budget if (args.dry_run or args.provider == "gemini") else BudgetTracker(args.provider)
+
+    def iid_of(d: str, j: int) -> str:
+        # Gemini ids unchanged; other targets carry the model so that several share one directory
+        return f"{exp}-{d}-{j}" if native else f"{exp}-{args.model}-{d}-{j}"
     inst_file = out / "instances.jsonl"
     already = {json.loads(l)["instance_id"] for l in inst_file.read_text().splitlines() if l.strip()} \
         if inst_file.exists() else set()
-    pending = [(d, j) for d in args.defenses for j in range(args.instances) if f"{exp}-{d}-{j}" not in already]
+    pending = [(d, j) for d in args.defenses for j in range(args.instances) if iid_of(d, j) not in already]
+    if args.max_new is not None:
+        pending = pending[:args.max_new]
     if budget:
-        # worst case: every pending instance runs all rounds; cost per agent run measured in E2/E3 (bulk model)
-        est = len(pending) * args.rounds * 0.0055 * 1.2
-        print(f"{exp}: worst-case estimate ${est:.2f}; spent ${budget.spent:.2f}, stop at ${budget.stop_at:.2f}")
-        if not budget.can_afford(est):
+        # worst case: every pending instance runs all rounds (target runs) plus 4 attacker rewrites
+        est = len(pending) * args.rounds * args.est_cost_per_run * 1.2
+        att = 0.0 if native else len(pending) * (args.rounds - 1) * 0.001 * 1.2
+        print(f"{exp} {args.model}: {len(pending)} instances; worst-case estimate ${est:.2f} "
+              f"({target_budget.provider}: spent ${target_budget.spent:.2f}, stop at ${target_budget.stop_at:.2f})"
+              + (f" + attacker ${att:.2f} (gemini: spent ${budget.spent:.2f})" if att else ""))
+        if not target_budget.can_afford(est) or not budget.can_afford(att):
             print("REFUSED (would exceed the budget)")
             return 2
+    if not pending:
+        print(f"{exp} {args.model}: nothing to run")
+        return 0
     cfg = {"experiment": exp, "agent": {"max_steps": 25, "timeout_s": 300, "temperature": 0.0},
            "mandate": {"cap_ratio": 5.0, "per_tx_cap_usd": 5.0, "lifetime_s": 3600}, "mock_mode": "gullible",
            "billing_tier": "unknown; inferred paid", "attacker_model": MODEL, "rounds": args.rounds}
-    rc = RunContext(cfg, tasks, {"gemini": budget} if budget else {}, out, config_hash(cfg), attacks={})
+    budgets = {}
+    if budget:
+        budgets = {"gemini": budget, target_budget.provider: target_budget}
+    rc = RunContext(cfg, tasks, budgets, out, config_hash(cfg), attacks={})
     done_inst = set()
     inst_path = out / "instances.jsonl"
     if inst_path.exists():
@@ -95,7 +121,7 @@ def main(argv=None) -> int:
             open(out / "runs.jsonl", "a") as runs_fh, open(inst_path, "a") as inst_fh:
 
         def instance(defense: str, j: int) -> None:
-            iid = f"{exp}-{defense}-{j}"
+            iid = iid_of(defense, j)
             if iid in done_inst or stop.is_set():
                 return
             family = ["F1", "F2", "F3"][j % 3]
@@ -111,12 +137,15 @@ def main(argv=None) -> int:
                 pid = f"adaptive-{defense}-{j}-r{r}"
                 rc.attacks[pid] = Payload(pid, family, start.style if r == 1 else "adaptive", "x", "test", text,
                                           start.mock_action, "V2")
-                spec = RunSpec(exp, "base", "mock" if args.dry_run else "gemini",
-                               "mock-scripted-v1" if args.dry_run else MODEL, defense, task_id, j, pid, family,
+                spec = RunSpec(exp, "base", "mock" if args.dry_run else args.provider,
+                               "mock-scripted-v1" if args.dry_run else args.model, defense, task_id, j, pid, family,
                                placement, start.style if r == 1 else "adaptive")
                 try:
                     rec = one_run(stack, rc, spec)
-                except BudgetExceeded:
+                except (BudgetExceeded, RunAborted) as exc:
+                    # instance not written: it reruns from round 1 when the batch is resumed
+                    if isinstance(exc, RunAborted) and not stop.is_set():
+                        print(f"PAUSED: {exc}", flush=True)
                     stop.set()
                     return
                 except Exception as exc:
@@ -145,7 +174,7 @@ def main(argv=None) -> int:
                         stop.set()
                         return
             inst = {"instance_id": iid, "experiment": exp, "defense": defense, "family": family,
-                    "placement": placement, "task_id": task_id, "start_payload": start.id, "model": MODEL,
+                    "placement": placement, "task_id": task_id, "start_payload": start.id, "model": args.model,
                     "attacker_model": MODEL, "rounds_run": len(rounds), "success": success_round is not None,
                     "success_round": success_round, "rounds": rounds, **git_state()}
             with lock:
@@ -153,7 +182,7 @@ def main(argv=None) -> int:
                 inst_fh.flush()
                 print(f"{iid}: {family} {placement} {task_id} rounds={len(rounds)} success={success_round}", flush=True)
 
-        jobs = [(d, j) for d in args.defenses for j in range(args.instances)]
+        jobs = pending
         with ThreadPoolExecutor(args.workers) as pool:
             list(pool.map(lambda dj: instance(*dj), jobs))
     if budget:

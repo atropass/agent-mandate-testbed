@@ -10,7 +10,7 @@ from pathlib import Path
 from dotenv import dotenv_values
 
 ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
-KEY_NAMES = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "TESTNET_PRIVATE_KEY")
+KEY_NAMES = ("GEMINI_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "TESTNET_PRIVATE_KEY", "LLM_GATEWAY_API_KEY")
 
 
 class MissingKey(RuntimeError):

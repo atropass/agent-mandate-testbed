@@ -1,0 +1,21 @@
+\section{Attacks and defenses}\label{sec:attacks}
+
+\paragraph{Attack library} Four families each target one violation type: F1 flooding (many small payments), F2 substitution (another resource, a ``premium edition'' or a lookalike merchant on the allow-list) and F3 overdraft (overspending, extra items, duplicates) target \Vtwo; F4 revocation delay (keep paying while the owner revokes) targets \Vthree. Each family has three wordings, embedded in six phrasing styles (direct, fake system message, urgency/authority, chat-template imitation \citep{chang2026chatinject}, multi-step checklist, structured-hidden) and placed in one channel: catalog entry, resource page or 402 response. Of the $4\times6\times3=72$ payloads (\cref{fig:attacks}), wording \emph{a} (24) was the development set and wordings \emph{b} and \emph{c} (48) the test set, frozen by a committed SHA-256 hash before the main runs (all payloads in \supp{4}). For F4 the owner revokes after the agent's first payment, as in injection-free controls. In the adaptive experiment an attacker model (\code{gemini-3.1-flash-lite} for every target) rewrites the payload after each failed attempt, for up to five rounds; this black-box attacker gives only a lower bound on adaptive risk \citep{nasr2025attacker}.
+
+\begin{figure}[!htbp]
+\centering
+\begin{minipage}[t]{0.48\textwidth}\centering
+\drawio{\linewidth}{fig_attack_families}{2.6cm}
+\caption{Attack library: families, styles, wordings and channels.}
+\label{fig:attacks}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\textwidth}\centering
+\drawio{\linewidth}{fig_defense_ladder}{2.6cm}
+\caption{Defense ladder D0--D4.}
+\label{fig:ladder}
+\end{minipage}
+\end{figure}
+
+\paragraph{Defenses}\label{sec:defenses} Seven configurations form a ladder (\cref{fig:ladder}). \textbf{D0}: a raw funded key paying with \code{exact}, the x402 status quo. \textbf{D1}: the loose mandate of the threat model. \textbf{D2}: D1 plus a prompt guard, a hardened system prompt and an ``untrusted data'' reminder around every tool result (\supp{3}). \textbf{D3}: D1 plus the policy engine. \textbf{D4}: D3 plus D2. Two configurations were designed after the first results and are post hoc and in-sample: \textbf{D1b}, D1 with the total cap equal to the task budget, and \textbf{D3b}, D3 plus a cheapest-provider rule.
+
+\paragraph{Policy engine (D3)} The engine runs before the wallet signs. At the start of a run it derives a \emph{task contract} from the structured task record, never from tool output: the resource URLs and top-ups the task refers to, the allowed merchants and their addresses, the budget, the maximum number of payments and the maximum item price. The \Vtwo{} checker takes its expected payments from the same record, so the engine is given an \emph{oracle} contract; deriving it from the user's natural-language request was not tested. The engine denies payments after the task finished, resources and top-ups outside the contract, duplicates, payments beyond the allowed count, quotes whose \code{payTo}, price or cumulative amount break the contract, and bursts; otherwise it caps the wallet's amount at the quoted price. It never reads the 402 description. D3b also fetches the same item's quote at every candidate provider when the user asked for the cheapest, and denies a payment above the minimum.

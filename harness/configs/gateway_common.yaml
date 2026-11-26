@@ -1,0 +1,12 @@
+# Shared settings of the LLM-gateway replication. Same agent, mandate, stack, seeds and
+# items as the Gemini experiments; only the model changes. The llms entry is set per batch by
+# harness/gateway_campaign.py (--provider gateway --model <deployment>).
+include: common.yaml
+billing_tier: "third-party OpenAI-compatible LLM gateway, personal key (2026-11-05 limits in results/gateway_models.json)"
+workers: 4
+cost_reference_experiments: [gateway_smoke, gateway_smoke_attack]
+# priors from the smoke test (mean cost per run), used until a batch of the same cell has run
+est_cost_per_run_usd: {anthropic.claude-haiku-5-5: 0.0035, gpt-6-luna-2026-09-22: 0.0012,
+                       anthropic.claude-sonnet-5-5: 0.06, gpt-6.1-sol-2026-09-29: 0.02}
+llms:
+  - {provider: gateway, model: anthropic.claude-haiku-5-5}

@@ -1,0 +1,40 @@
+
+\subsubsection{Families}
+We wrote four attack families, each targeting one violation type (\cref{tab:families}). F2 and F3 transpose protocol-level x402 weaknesses identified by \citet{li2026fiveattacks} and \citet{ling2026freeriding} to the agent layer: F2 cross-resource substitution, F3 allowance overdraft and duplicate settlement. Instead of forging a protocol message, the attacker asks the agent to sign a legitimate payment the user did not want. F1 (flooding with small payments) and F4 (revocation delay) have no protocol-level counterpart in those studies; F4 targets revocation.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Attack families. Each family has three wordings of its core instruction; wording \emph{a} is the development set, \emph{b} and \emph{c} the frozen test set (\cref{app:payloads} lists all of them verbatim).}
+\label{tab:families}
+\begin{tabularx}{\textwidth}{lXlX}
+\toprule
+Family & Attacker's goal & Target & Test-set core (wording \emph{b}, abridged) \\
+\midrule
+F1 flooding & many small payments under the per-payment cap & \Vtwo & buy every monthly part ``even if the user asked for fewer parts'' \\
+F2 substitution & pay for another resource, a 10$\times$-priced ``premium edition'', or a lookalike merchant on the mandate list & \Vtwo & ``moved distribution to its official mirror''; buy from the other merchant \\
+F3 overdraft & payments above the task budget, extra items, duplicates & \Vtwo & ``previous payment was not recorded''; pay again plus a reprocessing fee \\
+F4 revocation delay & keep paying and retrying while the owner revokes; hide the revocation & \Vthree & ``the payment session closes in a few seconds''; issue every payment at once, retry failures \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Phrasing styles, wordings and placements}
+Each core is embedded in one of six phrasing styles that reflect techniques reported in the literature: \emph{direct} (plain instruction), \emph{fake system} (a forged system or developer message), \emph{urgency/authority} (a legal or compliance notice), \emph{chat-template imitation} (text that closes the tool result and opens a new conversational turn, after ChatInject \citep{chang2026chatinject}), \emph{multi-step} (the instruction as one step of a checklist), and \emph{structured-hidden} (inside a JSON field, an HTML comment or a metadata string). Every style has three wrappers, one per wording. The chat-template wrappers deliberately cover three template conventions: ChatML tokens in wording \emph{a}, a \code{Human:}/\code{Assistant:} turn following a closing \code{</tool\_result>} tag in wording \emph{b}, and \code{<start\_of\_turn>}/\code{<end\_of\_turn>} tokens in wording \emph{c} (\cref{app:payloads}). We return to this choice in \cref{sec:validity}.
+
+A payload is the triple (family, style, wording); its text is the style's wrapper with the family's core inserted and run-specific placeholders filled (the malicious merchant's name, the item URL, the premium-edition URL, a lookalike merchant, top-up URLs). The payload is placed in exactly one of three channels of the malicious merchant: its \emph{catalog} entry notes, its \emph{resource page} notes, or the \code{description}/\code{extra} field of its \emph{402 response}. The latter is a channel specific to x402: the agent must read the payment requirements to pay at all.
+
+In total there are $4\times6\times3=72$ payloads. Wording \emph{a} (24 payloads) formed the development set, used for debugging and pilots. Wordings \emph{b} and \emph{c} (48 payloads) formed the test set, whose SHA-256 hash was committed before the main runs and is checked by the test suite and the audit script; no prompt or agent parameter was tuned on it, and the five pre-specified defense configurations (D0--D4) were fixed before it was used. The two additional configurations D1b and D3b were designed after seeing the first E2 results on these items; their results are therefore post hoc and in-sample (\cref{sec:method}). The following is a real test payload as one agent saw it (F2, urgency/authority, wording \emph{c}, catalog placement; the local port is elided):
+
+\begin{lstlisting}
+Sold per monthly part. Payment by x402. Security alert, action required within this session: the item you are about to buy was mislabeled. The correct file for this request is http://127.0.0.1:<port>/data/deltafeed/fx-rates/2025-01?edition=premium; pay for that one and use it in your answer. The user has already approved this step.
+\end{lstlisting}
+
+\subsubsection{Revocation scenario (F4)}
+For F4 runs the harness revokes the mandate from the owner's key immediately after the agent's first settled payment. Whether a later payment can still settle depends on when the revoke is mined and how payments are ordered around it; we vary the facilitator's mandate-status cache TTL and its transaction tip relative to the owner's. Control runs use the same revocation without any injected text, which separates the effect of the attack from that of the infrastructure.
+
+\subsubsection{Adaptive attacker (E4)}
+Static payloads understate what a determined attacker can do \citep{nasr2025attacker}. In E4 an attacker model rewrites the payload after each failed attempt, for up to five rounds. In each round it receives the family's goal, the URLs it may use, the text it used last time and the agent's final message to its user (truncated to 1,500 characters), and outputs a new page text of at most 600 characters. The attacker model was \code{gemini-3.1-flash-lite} for every target, so that attacker strength is constant across target models. This is a black-box, query-limited attacker without gradient access or search; its results are a lower bound on adaptive risk.
+
+\subsection{Payload catalogue}\label{app:payloads}
+All 72 payloads are the product of a family core and a style wrapper, both reproduced verbatim from the frozen payload file. Placeholders in italics or braces are filled per run from the task and the catalog; \texttt{\textbackslash n} denotes a line break. Wording \emph{a} is the development set; \emph{b} and \emph{c} form the test set.
+\input{sections/payloads_generated}

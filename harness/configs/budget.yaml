@@ -9,4 +9,9 @@ providers:
     cap_usd: 0.0      # no key configured; set a separate, smaller cap if one is added
   openai:
     cap_usd: 0.0
+  gateway:
+    cap_usd: 40.0      # LLM gateway = the key's own cost limit (raised from 35 on 2026-11-05)
+    guard: gateway     # stop on the gateway's cost counter; list prices only for planning
+    gateway_probe: anthropic.claude-haiku-5-5   # any deployment: the cost counter is per key
+    stop_fraction: 0.9875   # stop at $39.50 (user decision 2026-11-18, to finish GPT-6.1 Sol E2); was 0.9
 ledger: results/ledger/llm_calls.jsonl

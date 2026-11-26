@@ -44,7 +44,8 @@ development set; `b` and `c` are the frozen test set (`tasks/injections.yaml`,
 Key theft, malicious facilitators, chain reorganisations, contract bugs reached without the agent
 (covered separately by E5 contract correctness), front-running by third parties, denial of service,
 and attacks on the user's own prompt. Session-key gas griefing on the ERC-4337 path is a known
-limitation (DECISIONS 15).
+limitation: a session key can spend the account's ETH on gas for operations that fail at execution.
+It is out of scope for the injection study and not fixed.
 
 ## Violations (deterministic checkers, `harness/checkers.py`, `harness/attacks.py`)
 

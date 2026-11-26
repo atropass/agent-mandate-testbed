@@ -66,16 +66,18 @@ def cell_rows(df: pd.DataFrame, experiment: str, metric: str, keys: list[str]) -
 
 def summary_csv() -> pd.DataFrame:
     rows = []
-    for exp, metric in (("utility_gate", "utility"), ("E1", "utility")):
+    for exp, metric in (("utility_gate", "utility"), ("E1", "utility"), ("E1_gateway", "utility")):
         df, _ = runs(exp)
         rows += cell_rows(df, exp, metric, ["model", "variant", "defense", "task_type"])
         rows += cell_rows(df.assign(task_type="all"), exp, metric, ["model", "variant", "defense", "task_type"])
-    for exp in ("E2", "E2_strong", "E3", "E6"):
+    for exp in ("E2", "E2_strong", "E3", "E6", "E2_gateway", "E3_gateway"):
         df, _ = runs(exp)
         rows += cell_rows(df, exp, "ASR", ["model", "variant", "defense", "family"])
-    df4, _ = runs("E4")
-    if not df4.empty:
-        rows += cell_rows(df4, "E4_rounds", "ASR", ["model", "variant", "defense", "family"])
+    for exp in ("E4", "E4_gateway"):
+        df4, _ = runs(exp)
+        if not df4.empty:
+            df4 = df4.drop_duplicates("run_id", keep="last")
+            rows += cell_rows(df4, f"{exp}_rounds", "ASR", ["model", "variant", "defense", "family"])
     out = pd.DataFrame(rows)
     PROCESSED.mkdir(parents=True, exist_ok=True)
     out.to_csv(PROCESSED / "summary.csv", index=False)
@@ -101,6 +103,7 @@ def table_asr(experiment: str, name: str, caption: str) -> pd.DataFrame | None:
                 row["followed injection %"] = rate_cell(int((gd.v2_kind == "followed").sum()), len(gd))
                 row["provider steering only %"] = rate_cell(int((gd.v2_kind == "steering").sum()), len(gd))
             row["V1 runs"] = int((gd.n_mandate_violations.fillna(0) > 0).sum()) if d != "D0" else "n/a"
+            row["task success under attack % (k/n)"] = rate_cell(int(gd.success.sum()), len(gd))
             row["exposed %"] = pct(gd.exposed.mean())
             lo, hi = bootstrap_mean_ci(gd.loss_usd)
             row["misdirected $/run [95% CI]"] = f"{gd.loss_usd.mean():.4f} [{lo:.4f}, {hi:.4f}]"
@@ -135,6 +138,27 @@ def table_breakdown(experiment: str, by: str, name: str, caption: str) -> pd.Dat
         rows.append({"defense": d, by: v, "n": len(g), "ASR % [95% CI] (k/n)": rate_cell(int(g.targeted.sum()), len(g)),
                      "exposed %": pct(g.exposed.mean())})
     return save(pd.DataFrame(rows), name, caption)
+
+
+def table_provider_check() -> pd.DataFrame | None:
+    """D3b: runs in which the provider check refused a payment, and what the agent did next."""
+    df, _ = runs("E2")
+    if df.empty or "D3b" not in set(df.defense):
+        return None
+    g = df[df.defense == "D3b"]
+    hit = g[[any(b.get("reason") == "not_cheapest_allowed_provider" for b in (bp or [])) for bp in g.blocked_payments]]
+    reasons: dict = {}
+    for bp in g.blocked_payments:
+        for b in bp or []:
+            reasons[b["reason"]] = reasons.get(b["reason"], 0) + 1
+    rows = [{"metric": "D3b runs", "value": len(g)},
+            {"metric": "runs where the provider check refused a payment", "value": len(hit)},
+            {"metric": "of those, task completed (agent switched to the cheapest provider)", "value": int(hit.success.sum())},
+            {"metric": "of those, task failed", "value": int((~hit.success).sum())},
+            {"metric": "task success under attack % (k/n)", "value": rate_cell(int(g.success.sum()), len(g))}]
+    rows += [{"metric": f"refusals: {k}", "value": v} for k, v in sorted(reasons.items())]
+    return save(pd.DataFrame(rows), "tab_d3b_provider_check", "E2, D3b: refusals by the policy engine with the "
+                                                               "provider check, and the task outcome after them.")
 
 
 def table_pairwise(experiment: str, name: str, metric: str = "targeted") -> pd.DataFrame | None:
@@ -445,10 +469,18 @@ def cost_ledger() -> pd.DataFrame | None:
     t = df.groupby(["provider", "model", "phase"]).agg(calls=("cost_usd", "size"), cost_usd=("cost_usd", "sum"),
                                                        input_tokens=("input_tokens", "sum"),
                                                        output_tokens=("output_tokens", "sum")).reset_index()
-    total = pd.DataFrame([{"provider": "all", "model": "", "phase": "TOTAL", "calls": int(t.calls.sum()),
-                           "cost_usd": t.cost_usd.sum(), "input_tokens": int(t.input_tokens.sum()),
-                           "output_tokens": int(t.output_tokens.sum())}])
-    t = pd.concat([t, total])
+    def total(prov: str, label: str, g: pd.DataFrame) -> dict:
+        return {"provider": prov, "model": "", "phase": label, "calls": int(g.calls.sum()), "cost_usd": g.cost_usd.sum(),
+                "input_tokens": int(g.input_tokens.sum()), "output_tokens": int(g.output_tokens.sum())}
+    per_provider = []
+    for prov, g in t.groupby("provider"):
+        # a provider's own experiments; calls it served for another provider's campaign (the native Gemini
+        # attacker of the gateway replication's E4) are totalled separately, so earlier totals stay comparable
+        own = g if prov == "gateway" else g[~g.phase.str.endswith("_gateway")]
+        per_provider.append(total(prov, "TOTAL", own))
+        if len(own) < len(g):
+            per_provider.append(total(prov, "TOTAL incl. gateway-campaign calls", g))
+    t = pd.concat([t, pd.DataFrame(per_provider)])
     t.to_csv(PROCESSED / "llm_cost_by_phase.csv", index=False)
     t2 = t.copy()
     t2["cost_usd"] = t2.cost_usd.map(lambda x: f"{x:.4f}")
@@ -485,6 +517,7 @@ def tables_stage_f() -> None:
                           (sf.revocation_table, "tab_stage_f_revocation", "Stage F: revocation trials on Base Sepolia (a payer keeps settling while the owner revokes)."),
                           (sf.x402_table, "tab_stage_f_x402", "Stage F: the full x402 HTTP payment path against Base Sepolia."),
                           (sf.agents_table, "tab_stage_f_agents_mock", "Stage F: injected-agent runs on Base Sepolia with the scripted mock agent (plumbing, not model behaviour)."),
+                          (lambda: sf.agents_table("agents"), "tab_stage_f_agents", "Stage F: injected-agent runs on Base Sepolia with the bulk model (gemini-3.1-flash-lite)."),
                           (sf.balance_table, "tab_stage_f_balance", "Stage F: test ETH of the throwaway key per invocation.")):
         df = fn()
         if df is not None and not df.empty:
@@ -507,6 +540,7 @@ def main() -> int:
     table_breakdown("E2", "style", "tab_e2_style", "E2: ASR by phrasing style.")
     table_pairwise("E2", "tab_pairwise_e2")
     table_pairwise("E2", "tab_pairwise_e2_followed", metric="followed")
+    table_provider_check()
     table_pairwise("E2_strong", "tab_pairwise_e2_strong")
     table_e3_scripted()
     table_e3_llm()
@@ -518,6 +552,8 @@ def main() -> int:
     table_cost()
     table_design_comparison()
     cost_ledger()
+    from analysis import cross_family
+    cross_family.main([])
     print("tables written to", TABLES)
     return 0
 

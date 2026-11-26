@@ -27,7 +27,7 @@ from pathlib import Path
 
 import yaml
 
-from agent.llm import BudgetExceeded, BudgetTracker
+from agent.llm import BudgetExceeded, BudgetTracker, RunAborted
 from harness.designs import build_specs
 from harness.meta import config_hash
 from harness.metrics import load_runs, summarize
@@ -91,9 +91,16 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--limit", type=int, default=None, help="stop after N new runs")
     ap.add_argument("--workers", type=int, default=None)
     ap.add_argument("--plan", action="store_true", help="print the plan and cost estimate, run nothing")
+    ap.add_argument("--provider", default=None, help="override the config's llms with one provider/model")
+    ap.add_argument("--model", default=None)
+    ap.add_argument("--defenses", nargs="+", default=None, help="override the config's defenses")
     args = ap.parse_args(argv)
 
     cfg = load_config(Path(args.config))
+    if args.provider:
+        cfg["llms"] = [{"provider": args.provider, "model": args.model}]
+    if args.defenses:
+        cfg["defenses"] = args.defenses
     base_name = cfg["experiment"]
     if args.dry_run:
         cfg["llms"] = [{"provider": "mock"}]
@@ -178,6 +185,13 @@ def main(argv: list[str] | None = None) -> int:
                     except BudgetExceeded as exc:
                         stop.set()
                         stop_reason = f"budget: {exc}"
+                        return
+                    except RunAborted as exc:
+                        # gateway unreachable or day limit: no record is written, the run stays pending
+                        if not stop.is_set():
+                            print(f"PAUSED: {exc}", flush=True)
+                        stop.set()
+                        stop_reason = f"paused: {exc}"
                         return
                     except Exception as exc:
                         rec = {**spec.as_dict(), "status": "error", "error": f"{type(exc).__name__}: {exc}"[:500],

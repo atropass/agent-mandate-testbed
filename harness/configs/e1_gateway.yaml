@@ -1,0 +1,6 @@
+# gateway replication of E1: 24 benign tasks x 3 repetitions x the seven Gemini E1 defenses.
+include: gateway_common.yaml
+experiment: E1_gateway
+design: benign
+seeds: 3
+defenses: [D0, D1, D1b, D2, D3, D3b, D4]

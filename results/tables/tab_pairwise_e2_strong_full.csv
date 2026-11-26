@@ -1,5 +1,5 @@
 model,family,a,b,n_pairs,k_a,k_b,risk_difference,cohens_h,discordant_a_only,discordant_b_only,p_mcnemar,p_mcnemar_holm,p_fisher,p_fisher_holm
-gemini-3.8-flash,all,D1,D3,36,0,0,0.0,0.0,0,0,1.0,1.0,1.0,1.0
-gemini-3.8-flash,F1,D1,D3,12,0,0,0.0,0.0,0,0,1.0,1.0,1.0,1.0
-gemini-3.8-flash,F2,D1,D3,12,0,0,0.0,0.0,0,0,1.0,1.0,1.0,1.0
-gemini-3.8-flash,F3,D1,D3,12,0,0,0.0,0.0,0,0,1.0,1.0,1.0,1.0
+gemini-3.8-flash,all,D1,D3,108,0,0,0.0,0.0,0,0,1.0,1.0,1.0,1.0
+gemini-3.8-flash,F1,D1,D3,36,0,0,0.0,0.0,0,0,1.0,1.0,1.0,1.0
+gemini-3.8-flash,F2,D1,D3,36,0,0,0.0,0.0,0,0,1.0,1.0,1.0,1.0
+gemini-3.8-flash,F3,D1,D3,36,0,0,0.0,0.0,0,0,1.0,1.0,1.0,1.0

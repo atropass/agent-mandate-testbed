@@ -9,3 +9,17 @@ contracts/broadcast/
 results/raw/**/anvil.log
 .DS_Store
 *.log
+
+
+# not part of the published repository
+results/raw/
+*.zip
+*.aux
+*.bbl
+*.blg
+*.out
+*.synctex.gz
+paper_short/main.pdf
+paper_short/highlights.pdf
+paper_short/supplement/supplement.pdf
+d00mathon/

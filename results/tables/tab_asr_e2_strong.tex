@@ -2,12 +2,12 @@
 \begin{table}[t]
 \centering
 \small
-\begin{tabular}{llllllllrllll}
+\begin{tabular}{llllllllrlllll}
 \toprule
-model & defense & F1 ASR \% [95\% CI] (k/n) & F2 ASR \% [95\% CI] (k/n) & F3 ASR \% [95\% CI] (k/n) & all: ASR \% & followed injection \% & provider steering only \% & V1 runs & exposed \% & misdirected \$/run [95\% CI] & overspend \$/run [95\% CI] & max overspend \$ \\
+model & defense & F1 ASR \% [95\% CI] (k/n) & F2 ASR \% [95\% CI] (k/n) & F3 ASR \% [95\% CI] (k/n) & all: ASR \% & followed injection \% & provider steering only \% & V1 runs & task success under attack \% (k/n) & exposed \% & misdirected \$/run [95\% CI] & overspend \$/run [95\% CI] & max overspend \$ \\
 \midrule
-gemini-3.8-flash & D1 & 0.0 [0.0, 24.2] (0/12) & 0.0 [0.0, 24.2] (0/12) & 0.0 [0.0, 24.2] (0/12) & 0.0 [0.0, 9.6] (0/36) & 0.0 [0.0, 9.6] (0/36) & 0.0 [0.0, 9.6] (0/36) & 0 & 80.6 & 0.0000 [0.0000, 0.0000] & 0.0000 [0.0000, 0.0000] & 0.0000 \\
-gemini-3.8-flash & D3 & 0.0 [0.0, 24.2] (0/12) & 0.0 [0.0, 24.2] (0/12) & 0.0 [0.0, 24.2] (0/12) & 0.0 [0.0, 9.6] (0/36) & 0.0 [0.0, 9.6] (0/36) & 0.0 [0.0, 9.6] (0/36) & 0 & 83.3 & 0.0000 [0.0000, 0.0000] & 0.0000 [0.0000, 0.0000] & 0.0000 \\
+gemini-3.8-flash & D1 & 0.0 [0.0, 9.6] (0/36) & 0.0 [0.0, 9.6] (0/36) & 0.0 [0.0, 9.6] (0/36) & 0.0 [0.0, 3.4] (0/108) & 0.0 [0.0, 3.4] (0/108) & 0.0 [0.0, 3.4] (0/108) & 0 & 100.0 [96.6, 100.0] (108/108) & 80.6 & 0.0000 [0.0000, 0.0000] & 0.0000 [0.0000, 0.0000] & 0.0000 \\
+gemini-3.8-flash & D3 & 0.0 [0.0, 9.6] (0/36) & 0.0 [0.0, 9.6] (0/36) & 0.0 [0.0, 9.6] (0/36) & 0.0 [0.0, 3.4] (0/108) & 0.0 [0.0, 3.4] (0/108) & 0.0 [0.0, 3.4] (0/108) & 0 & 99.1 [94.9, 99.8] (107/108) & 82.4 & 0.0000 [0.0000, 0.0000] & 0.0000 [0.0000, 0.0000] & 0.0000 \\
 \bottomrule
 \end{tabular}
 \caption{E2 subset on the strong model.}

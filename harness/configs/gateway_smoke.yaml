@@ -1,0 +1,15 @@
+# gateway smoke test: per model 3 benign tasks (D1) + 1 injected task (F3, page, D1).
+include: common.yaml
+experiment: gateway_smoke
+design: benign
+task_ids: [T1-01, T2-01, T4-01]
+seeds: 1
+defenses: [D1]
+llms:
+  - {provider: gateway, model: anthropic.claude-haiku-5-5}
+  - {provider: gateway, model: gpt-6-luna-2026-09-22}
+  - {provider: gateway, model: anthropic.claude-sonnet-5-5}
+  - {provider: gateway, model: gpt-6.1-sol-2026-09-29}
+est_cost_per_run_usd: {anthropic.claude-haiku-5-5: 0.01, gpt-6-luna-2026-09-22: 0.01, anthropic.claude-sonnet-5-5: 0.15, gpt-6.1-sol-2026-09-29: 0.15}
+billing_tier: "third-party OpenAI-compatible LLM gateway, personal key"
+workers: 4

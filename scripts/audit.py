@@ -18,9 +18,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-DOCS = ["docs/RESULTS.md", "docs/thesis_notes.md", "docs/weekly_report.md", "STATUS.md"]
+DOCS = ["docs/RESULTS.md"]
 CORPUS_GLOBS = ["results/tables/*.csv", "results/processed/*.csv", "results/raw/E5/*.json", "results/raw/E5/*.txt",
-                "results/raw/E7/*.json", "results/raw/stage_f/*.jsonl", "harness/configs/*.yaml",
+                "results/raw/E7/*.json", "results/raw/stage_f/*.jsonl", "results/raw/stage_f/*.json", "harness/configs/*.yaml",
                 "tasks/injections.test.sha256", "results/processed/*.json", "results/budget_plan.md"]
 # numbers that are definitions or parameters of the design, not results
 ALLOWED = {"95", "2.9", "0.30", "0.3", "30", "1.5", "20", "10", "25", "50", "5", "4", "3", "2", "1", "0", "100",

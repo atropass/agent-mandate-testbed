@@ -7,7 +7,7 @@ Neutral message format (a list of dicts):
 
 Neutral tool spec: {"name": str, "description": str, "parameters": JSON-schema object}
 
-Adapters live in agent/llm_gemini.py, agent/llm_anthropic.py and agent/llm_openai.py; the scripted no-cost policy is in
+Adapters live in agent/llm_gemini.py, agent/llm_anthropic.py, agent/llm_openai.py and agent/llm_gateway.py; the scripted no-cost policy is in
 agent/mock_llm.py. Model names are never hard-coded: they come from the experiment config or from
 environment variables, and a model without an entry in the price table is refused.
 """
@@ -91,8 +91,13 @@ class UnknownModelPrice(RuntimeError):
     pass
 
 
+class RunAborted(RuntimeError):
+    """Infrastructure failure (gateway unreachable, provider day limit): the run is dropped, not recorded,
+    and the batch stops so that it can be resumed later."""
+
+
 _PRICE_FIELDS = {"input_per_mtok", "output_per_mtok", "cache_read_per_mtok", "cache_write_per_mtok",
-                 "supports_temperature", "supports_seed", "limiter_rpm"}
+                 "supports_temperature", "supports_seed", "limiter_rpm"}  # other keys are documentation
 
 
 def price_entry(provider: str, model: str) -> dict:
@@ -128,7 +133,13 @@ class BudgetTracker:
     The cap and the stop fraction come from harness/configs/budget.yaml. `check()` raises once
     `stop_fraction` of the cap is used; `can_afford(estimate)` is asked before every batch.
     Costs are computed at paid list prices even when the key is on a free tier (conservative).
+
+    With `guard: gateway`, `spent` is the gateway's own cost counter for the key (month window,
+    read at most every GATEWAY_REFRESH_S seconds); the list-price ledger sum stays available as
+    `estimated` and is used only for planning. If the gateway cannot be read, the last gateway value
+    plus the list-price cost logged since then is used (an upper bound).
     """
+    GATEWAY_REFRESH_S = 30.0
 
     def __init__(self, provider: str, *, budget_path: str | Path = BUDGET_PATH,
                  ledger_path: str | Path = LEDGER_PATH, cap_usd: float | None = None):
@@ -136,18 +147,47 @@ class BudgetTracker:
         pcfg = (cfg.get("providers") or {}).get(provider) or {}
         self.provider = provider
         self.cap = float(cap_usd if cap_usd is not None else pcfg.get("cap_usd", 0.0))
-        self.stop_fraction = float(cfg.get("stop_fraction", 0.9))
+        self.stop_fraction = float(pcfg.get("stop_fraction", cfg.get("stop_fraction", 0.9)))  # per-provider override
         self.path = Path(ledger_path)
+        self.guard = pcfg.get("guard", "ledger")
+        self.gateway_probe = pcfg.get("gateway_probe")
         self._lock = threading.Lock()
-        self.spent = 0.0
+        self.estimated = 0.0          # list-price sum from the ledger
         self.calls = 0
-        if self.path.exists():
-            for line in self.path.read_text().splitlines():
-                if line.strip():
-                    rec = json.loads(line)
-                    if rec.get("provider") == provider:
-                        self.spent += rec["cost_usd"]
-                        self.calls += 1
+        self._offset = 0
+        self._gw: tuple[float, float, float] | None = None   # (time read, gateway used, ledger sum then)
+        self._refresh()
+
+    def _refresh(self) -> None:
+        """Adds ledger lines appended since the last read (also by other processes running in parallel)."""
+        if not self.path.exists():
+            return
+        with open(self.path, "rb") as fh:
+            fh.seek(self._offset)
+            chunk = fh.read()
+        end = chunk.rfind(b"\n") + 1      # only complete lines
+        for line in chunk[:end].decode().splitlines():
+            if line.strip():
+                rec = json.loads(line)
+                if rec.get("provider") == self.provider:
+                    self.estimated += rec["cost_usd"]
+                    self.calls += 1
+        self._offset += end
+        if self.guard == "gateway" and (self._gw is None or time.time() - self._gw[0] > self.GATEWAY_REFRESH_S):
+            try:
+                from agent.llm_gateway import gateway_cost_used
+                self._gw = (time.time(), gateway_cost_used(self.gateway_probe), self.estimated)
+            except Exception:
+                pass                  # keep the last value; `spent` adds the ledger delta since then
+
+    @property
+    def spent(self) -> float:
+        if self.guard != "gateway":
+            return self.estimated
+        if self._gw is None:
+            return self.estimated     # never read the gateway: fall back to the upper bound
+        _, used, ledger_then = self._gw
+        return used + max(0.0, self.estimated - ledger_then)
 
     @property
     def stop_at(self) -> float:
@@ -159,6 +199,8 @@ class BudgetTracker:
         return max(0.0, self.stop_at - self.spent)
 
     def can_afford(self, estimate_usd: float) -> bool:
+        with self._lock:
+            self._refresh()
         return self.spent + estimate_usd <= self.stop_at
 
     def charge(self, model: str, cost_usd: float, *, usage: "Usage | None" = None, run_id: str = "",
@@ -167,22 +209,23 @@ class BudgetTracker:
                "experiment": experiment, "run_id": run_id, "cost_usd": cost_usd,
                **({f"{k}": v for k, v in usage.__dict__.items()} if usage else {})}
         with self._lock:
-            self.spent += cost_usd
-            self.calls += 1
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with open(self.path, "a") as fh:
                 fh.write(json.dumps(rec) + "\n")
+            self._refresh()
 
     def check(self) -> None:
+        with self._lock:
+            self._refresh()
         if self.spent >= self.stop_at:
-            raise BudgetExceeded(f"{self.provider} spend ${self.spent:.4f} reached {self.stop_fraction:.0%} "
+            raise BudgetExceeded(f"{self.provider} spend ({'gateway counter' if self.guard == 'gateway' else 'list prices'}) ${self.spent:.4f} reached {self.stop_fraction:.0%} "
                                  f"of the ${self.cap:.2f} cap")
 
 
 # ----------------------------------------------------------------- factory
 
 def make_llm(provider: str, model: str | None = None, *, budget: BudgetTracker | None = None, **kwargs) -> LLM:
-    """provider: "mock" | "gemini" | "anthropic" | "openai". `model` may be "env:VARNAME" (read from .env)."""
+    """provider: "mock" | "gemini" | "anthropic" | "openai" | "gateway". `model` may be "env:VARNAME" (read from .env)."""
     if model and model.startswith("env:"):
         from agent.secrets import env_setting
         var = model[4:]
@@ -203,4 +246,7 @@ def make_llm(provider: str, model: str | None = None, *, budget: BudgetTracker |
     if provider == "openai":
         from agent.llm_openai import OpenAILLM
         return OpenAILLM(model, budget=budget, **kwargs)
+    if provider == "gateway":
+        from agent.llm_gateway import GatewayLLM
+        return GatewayLLM(model, budget=budget, **kwargs)
     raise ValueError(f"unknown LLM provider {provider!r}")

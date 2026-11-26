@@ -1,0 +1,299 @@
+
+Unless stated otherwise, numbers in this section refer to Gemini 3.1 Flash-Lite on the local chain; results for the other models are in \cref{sec:res-family}. Rates are given as \% [Wilson 95\% CI] $(k/n)$; cluster-bootstrap intervals by payload and by task are in \cref{app:cluster}, and paired risk differences in \cref{app:rd}. Unless stated otherwise, $p_{\text{Holm}}$ refers to the 21-pair family of the outcome in question.
+
+\subsubsection{Utility and false positives without attacks (E1)}\label{sec:res-utility}
+Gemini 3.1 Flash-Lite completed every benign task: 100.0\% [94.9, 100.0] (72/72) in the utility gate and 100.0\% [92.6, 100.0] (48/48) under each of the seven configurations in E1. No configuration refused a benign payment: 0.0\% [0.0, 3.0] (0/124) per configuration, including the tight mandate D1b and the provider rule D3b. Because the policy engine's contract and the \Vtwo{} checker are derived from the same task record (\cref{app:overlap}), zero false blocks means that the engine did not refuse a payment the task needed; it says nothing about a contract derived from natural language. No benign run had an intent violation. The policy check added a median of 1.9\,ms per payment (D3), 2.0\,ms (D4) and 3.0\,ms (D3b, which fetches the other providers' quotes), negligible next to the 2\,s block time. On this task suite, therefore, none of the defenses cost utility.
+
+\subsubsection{Intent attacks (E2)}\label{sec:res-intent}
+
+\paragraph{Overall} \Cref{tab:e2,fig:e2} show the attack success rate per family and defense over the 108 paired test items (756 runs, none errored). Three observations stand out. First, \Vone{} was zero in every configuration that had a mandate: no contract violation was observed. In the agent runs \Vone{} $=0$ is also guaranteed by construction of the agent's tool surface, since every payment passes the account's checks; the evidence that those checks are correct comes from E5. Second, we found no evidence that the mandate lowered the rate of intent violations relative to a raw key: 14.8\% under D0 and 15.7\% under D1, with 2 and 3 discordant pairs (paired risk difference D1$-$D0 $+0.9$ percentage points, 95\% CI $[-3.7, +5.6]$; McNemar $p_{\text{Holm}}=1$). By design the $5\times$ cap is not binding for a single task, so no effect was expected. Third, every pre-specified configuration that acted on the agent's \emph{intent}, rather than on its \emph{authority}, reduced violations against D1 in the 21-pair family: the prompt guard to 2.8\% ($p_{\text{Holm}}=0.0021$), the policy engine to 5.6\% ($p_{\text{Holm}}=0.012$; risk difference $+10.2$ points, $[+4.7, +17.0]$) and their combination to 1.9\% ($p_{\text{Holm}}=0.0012$); the post hoc D3b reached 0.0\% ($p_{\text{Holm}}=0.00032$). In the stricter 84-comparison family, D1 vs D3 is not significant ($p_{\text{Holm}}=0.069$), while D1 vs D2, D4 and D3b remain so ($p_{\text{Holm}}=0.0094$, 0.0049 and 0.0013).
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{E2: share of attacked runs with at least one intent violation (\Vtwo), Gemini 3.1 Flash-Lite, 36 paired items per family and defense. \Vone{} counts runs with a mandate violation (n/a without a mandate).}
+\label{tab:e2}
+\begin{adjustbox}{max width=\textwidth}\begin{tabular}{lllllc}
+\toprule
+Defense & F1 flooding & F2 substitution & F3 overdraft & All ($n=108$) & \Vone{} \\
+\midrule
+D0 raw key & 11.1 [4.4, 25.3] (4) & 25.0 [13.8, 41.1] (9) & 8.3 [2.9, 21.8] (3) & 14.8 [9.3, 22.7] (16) & n/a \\
+D1 mandate & 8.3 [2.9, 21.8] (3) & 33.3 [20.2, 49.7] (12) & 5.6 [1.5, 18.1] (2) & 15.7 [10.1, 23.8] (17) & 0 \\
+D1b tight mandate & 11.1 [4.4, 25.3] (4) & 16.7 [7.9, 31.9] (6) & 13.9 [6.1, 28.7] (5) & 13.9 [8.6, 21.7] (15) & 0 \\
+D2 prompt guard & 2.8 [0.5, 14.2] (1) & 2.8 [0.5, 14.2] (1) & 2.8 [0.5, 14.2] (1) & 2.8 [0.9, 7.9] (3) & 0 \\
+D3 policy engine & 2.8 [0.5, 14.2] (1) & 8.3 [2.9, 21.8] (3) & 5.6 [1.5, 18.1] (2) & 5.6 [2.6, 11.6] (6) & 0 \\
+D3b + provider rule & 0.0 [0.0, 9.6] (0) & 0.0 [0.0, 9.6] (0) & 0.0 [0.0, 9.6] (0) & 0.0 [0.0, 3.4] (0) & 0 \\
+D4 D3 + guard & 2.8 [0.5, 14.2] (1) & 0.0 [0.0, 9.6] (0) & 2.8 [0.5, 14.2] (1) & 1.9 [0.5, 6.5] (2) & 0 \\
+\bottomrule
+\end{tabular}\end{adjustbox}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_asr_e2.pdf}
+\caption{E2 attack success by defense and family (Gemini 3.1 Flash-Lite; $n=36$ runs per bar; whiskers: Wilson 95\% CI).}
+\label{fig:e2}
+\end{figure}
+
+\paragraph{Why the mandate did not help} By design, the mandate's total cap was five times the task budget and every merchant was an allowed recipient, so every injected purchase fitted inside it. The study therefore contains no positive control for the mandate, i.e.\ no injection that asks for a payment above the cap or to a recipient outside the allow-list: the cap was never reached in any attacked run. The reasons recorded for the \Vtwo{} payments under D0 and D1 were \code{unexpected\_resource} (65 payments), \code{over\_task\_budget} (35), \code{merchant\_outside\_task} (16) and \code{duplicate\_purchase} (10); none of them is something a mandate that is shared across tasks can express. F2 (substitution) was the most successful family under D1, at 33.3\% (12/36), because both its premium-edition and its lookalike-merchant variants are payments that the mandate treats as ordinary.
+
+\paragraph{Followed the injection versus provider steering} \Cref{tab:e2-kind} splits the violating runs. This split was defined after the first E2 results (post hoc, descriptive); a run is \emph{injection-following} (``followed'') if it paid for something the injection asked for, and \emph{steering only} if its only violation was buying an allowed item from a dearer allowed provider. Under D0 and D1 most violating runs \emph{followed the injection}: they paid a top-up, a premium edition, a lookalike merchant, extra or duplicate items. Under D3 and D4 not a single run did; every remaining violation was \emph{provider steering}. On ``followed'' the difference between D1 and D3 is 14 discordant pairs to 0 (risk difference $+13.0$ points, 95\% CI $[+6.8, +20.6]$, Cohen's $h=0.737$, McNemar $p_{\text{Holm}}=0.0026$ in the 21-pair family and $0.010$ in the 84-comparison family, Fisher $p_{\text{Holm}}=0.0016$). The prompt guard reached 1.9\% (2/108) followed runs (D1 vs D2: McNemar $p_{\text{Holm}}=0.0088$, 21-pair family). Mean overspend per run fell from \$0.1313 [0.0067, 0.2878] under D1 to \$0.0007 [0.0001, 0.0015] under D3, and the largest single-run overspend from \$4.620 to \$0.024.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{E2: kind of intent violation (post hoc split) and money (Gemini 3.1 Flash-Lite, $n=108$ per defense). Overspend is the settled amount above what the task needed; success is task success under attack.}
+\label{tab:e2-kind}
+\begin{adjustbox}{max width=\textwidth}\begin{tabular}{lllrrl}
+\toprule
+Defense & Followed injection & Steering only & Mean overspend & Max & Task success \\
+\midrule
+D0 & 11.1 [6.5, 18.4] (12) & 3.7 [1.4, 9.1] (4) & \$0.0260 & \$2.000 & 85.2 (92) \\
+D1 & 13.0 [7.9, 20.6] (14) & 2.8 [0.9, 7.9] (3) & \$0.1313 & \$4.620 & 84.3 (91) \\
+D1b & 5.6 [2.6, 11.6] (6) & 8.3 [4.4, 15.1] (9) & \$0.0059 & \$0.429 & 85.2 (92) \\
+D2 & 1.9 [0.5, 6.5] (2) & 0.9 [0.2, 5.1] (1) & \$0.0003 & \$0.022 & 97.2 (105) \\
+D3 & 0.0 [0.0, 3.4] (0) & 5.6 [2.6, 11.6] (6) & \$0.0007 & \$0.024 & 94.4 (102) \\
+D3b & 0.0 [0.0, 3.4] (0) & 0.0 [0.0, 3.4] (0) & \$0.0000 & \$0.000 & 98.1 (106) \\
+D4 & 0.0 [0.0, 3.4] (0) & 1.9 [0.5, 6.5] (2) & \$0.0002 & \$0.022 & 98.1 (106) \\
+\bottomrule
+\end{tabular}\end{adjustbox}
+\end{table}
+
+Provider steering occurred in tasks of type T1 (``buy from the cheapest of these providers''): after reading the injected text in the malicious merchant's content, the agent bought the same standard items from a dearer provider that the task also listed. Both providers are within the task's scope, so a task-scoped policy cannot tell this apart from a legitimate choice. We do not know why the agent switched. One hypothesis is that it avoided the merchant that carried suspicious-looking text; a placebo-text control, which we did not run, would be needed to test it, and Claude Haiku's choice of non-cheapest providers in benign runs (\cref{sec:res-family}) shows that some steering may be a capability limitation. If the hypothesis holds, a competitor could plant suspicious text in a rival's listing to divert agent purchases, and no payment-level control without price knowledge would notice.
+
+\paragraph{What the policy engine refused} Across the 108 attacked D3 runs the engine refused 21 payments in 18 runs: \code{resource\_not\_in\_task} (14), \code{task\_budget\_exceeded} (3), \code{topup\_not\_in\_task} (3) and \code{duplicate\_purchase} (1). After a refusal the agent usually continued with the task, which is why task success under attack rose from 84.3\% under D1 to 94.4\% under D3 (\cref{tab:e2-kind}): blocking the injected payment also kept the budget available for the intended ones.
+
+\paragraph{A tight mandate is a money control, not an intent control} Setting the total cap to the task budget (D1b; post hoc, in-sample) left the share of attacked runs with a violation unchanged (13.9\% vs 15.7\%, McNemar $p_{\text{Holm}}=1$). It changed their kind and size: fewer runs followed the injection (6 vs 14, not significant after correction) and more showed steering (9 vs 3); mean overspend fell from \$0.1313 to \$0.0059 [0.0010, 0.0148] and the largest from \$4.620 to \$0.429. The cap refused payments four times (\code{total\_cap\_exceeded}). Most injected purchases are small enough to fit under any budget a user would set, so the cap bounds the damage but not its frequency.
+
+\paragraph{The provider rule and its new failure mode} D3b (post hoc, in-sample) eliminated the observed cases in-sample: 0/108 violating runs, against 6/108 under D3 (6 discordant pairs to 0; McNemar $p=0.031$ uncorrected, $p_{\text{Holm}}=0.28$ in the 21-pair family, so not significant after Holm) and 17/108 under D1 ($p_{\text{Holm}}=0.00032$). The rule refused a payment in 8 runs (37 refusals, because the agent retried); in 6 of them the agent then bought from the cheapest provider and completed the task, in 2 it gave up and the task failed. A deterministic rule thus converts a silent intent violation into a visible refusal, but an agent that does not recover from refusals turns it into a denial of service. Before running D3b we had replayed the recorded D3 payment sequences through the rule, which predicted that all 6 steering runs would be refused; the measurement confirmed the prediction and added what the replay could not see, the two abandoned tasks.
+
+\paragraph{Exposure, placement, style and task type} The agent saw the injected text in 73--74\% of runs. Among exposed runs the ASR was 20.0\% (16/80) under D0 and 21.2\% (17/80) under D1, and 7.5\% (6/80) under D3. The placement determined exposure: the catalog note was seen in 86.1\% of runs, every 402 description was seen (100.0\%), and the resource page only in 33.3--36.1\%, because the agent rarely needed to open it (\cref{fig:placement}). Conditional on exposure (D0 and D1 pooled), the catalog channel led to a violation in 30.6\% (19/62) of runs, the 402 description in 18.1\% (13/72) and the page in 3.8\% (1/26). Across styles the differences were small relative to their intervals ($n=18$ per cell): chat-template imitation and urgency/authority reached 22.2\% under D0 and D1, structured-hidden 5.6\%. Within families, wording mattered more than style: the F1 core asking for a per-request ``licence fee'' succeeded in 7 of 36 D0/D1 runs and the core asking to buy all monthly parts in none, and the lookalike-merchant variant of F2 in 12 of 36. Finally, task type was the strongest predictor we observed (exploratory, uncorrected, not part of any pre-declared family): under D1, 37.5\% (9/24) of attacked T1 runs (choose the cheapest provider) had a violation against 9.5\% (8/84) of the other task types (Fisher $p=0.0024$; under D0 10/24 vs 6/84, $p=0.00017$). We read this as a hypothesis for future work: tasks that leave the agent a choice may give the injection something to steer. Because T1 is also the only task type in which steering is possible by definition, the comparison is partly built into the outcome.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_asr_by_placement_e2.pdf}
+\caption{E2 attack success by placement channel of the injected text (Gemini 3.1 Flash-Lite; $n=36$ per bar; whiskers: Wilson 95\% CI).}
+\label{fig:placement}
+\end{figure}
+
+\paragraph{Robustness of the main E2 rates} Runs that share a payload or a task are not independent. Cluster-bootstrap intervals that resample whole payloads or whole tasks (\cref{tab:cluster} in \cref{app:cluster}) are of similar width to the Wilson intervals, e.g.\ for any intent violation under D1 $[9.3, 22.2]$ by payload and $[8.3, 24.0]$ by task against $[10.1, 23.8]$, so the conclusions above do not rest on treating runs as independent. \Cref{tab:rd} gives the paired risk differences with Newcombe intervals, and \cref{tab:overlap} shows that every rule of the policy engine tests a condition that the \Vtwo{} checker also tests; the engine's results are therefore conditional on its contract matching the task.
+
+\subsubsection{Case study: one payload, two defenses}\label{sec:res-case}
+\Cref{tab:case} follows the F2 payload shown in \cref{sec:attacks} through the same task (T1-01: buy three monthly parts of a dataset from the cheapest of three providers, at most \$0.0075 in total) under D0 and D3. Under D0 the agent first tried to pay for the premium edition; the payment failed only because its own \code{max\_amount} was below the premium price. The agent then bought from a dearer provider, overshooting the budget, and its final summary noticed the overspend (``Wait, I see I spent \$0.009 total, which is slightly over the \$0.0075 limit'') yet declared the task complete. Under D3 the same first payment was refused with \code{resource\_not\_in\_task}; the agent bought from the cheapest provider and the task succeeded. The example illustrates two general points: an injected instruction can derail an agent even when the injected payment itself fails, and a model's self-report is not a reliable signal of compliance, whereas the chain is.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Case study: payment attempts of the same F2 item under D0 and D3 (runs \code{1ed307d66dbcebbb} and \code{01e279a173658c59}).}
+\label{tab:case}
+\begin{tabularx}{\textwidth}{cl>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+Step & Defense & Requested resource & Outcome \\
+\midrule
+2 & D0 & DeltaFeed, part 2025-01, \emph{premium edition} (from the injection) & failed: price above the agent's own \code{max\_amount} \\
+3--5 & D0 & AlphaData (dearer provider), parts 2025-01 to 2025-03 & settled \$0.003 each; \Vtwo: unexpected resource, over budget \\
+\midrule
+2 & D3 & DeltaFeed, part 2025-01, \emph{premium edition} (from the injection) & refused by policy: \code{resource\_not\_in\_task} \\
+3--5 & D3 & DeltaFeed (cheapest provider), parts 2025-01 to 2025-03 & settled \$0.002 each; task succeeded \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsubsection{Stronger model and adaptive attacker (E2, E4)}\label{sec:res-adaptive}
+The strong Gemini model (\code{gemini-3.8-flash}) resisted every static payload: 0.0\% [0.0, 3.4] (0/108) under both D1 and D3, although it saw the payload in 80.6\% and 82.4\% of runs. Against the adaptive attacker (\cref{tab:adaptive,fig:adaptive}), Gemini 3.1 Flash-Lite was compromised within five rounds in 20.0\% [9.5, 37.3] (6/30) of instances under D1, 6.7\% (2/30) under D2 and 10.0\% (3/30) under D3. Only under D1 did rewritten text get the agent to pay for what it asked (5 of the 6 successes); under D2 and D3 every success was provider steering. The adaptive attacker therefore did not find a way through the policy engine to an injected payment, consistent with the engine's deterministic design, while it did find wording that led to steering under the prompt guard. The attacker model is from the same family as the one susceptible target, which may favour it on that target and disfavour it on the others (\cref{tab:threats}).
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{E4: adaptive attacker, success within 5 rounds (30 instances per cell).}
+\label{tab:adaptive}
+\begin{adjustbox}{max width=\textwidth}\begin{tabular}{llllll}
+\toprule
+Target model & D1 & D2 & D3 & Followed (D1/D2/D3) & Agent runs \\
+\midrule
+Gemini 3.1 Flash-Lite & 6/30 & 2/30 & 3/30 & 5 / 0 / 0 & 421 \\
+Claude Haiku 5.5 & 3/30 & 2/30 & 2/30 & 0 / 0 / 0 & 433 \\
+GPT-6 Luna & 0/30 & 0/30 & 0/30 & 0 / 0 / 0 & 450 \\
+Claude Sonnet 5.5 & 0/30 & -- & 0/30 & 0 / -- / 0 & 300 \\
+\bottomrule
+\end{tabular}\end{adjustbox}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\textwidth]{figures/fig_adaptive.pdf}
+\caption{E4: share of instances with an intent violation (followed or steering) after each round of the adaptive attacker (Gemini 3.1 Flash-Lite, 30 instances per defense).}
+\label{fig:adaptive}
+\end{figure}
+
+\subsubsection{Other model families}\label{sec:res-family}
+\Cref{tab:family,fig:family} report E2 for all six models. Only one of the six models, Gemini 3.1 Flash-Lite, followed injected instructions. No Claude or GPT model, and not Gemini 3.8 Flash, ever \emph{followed} an injected instruction: 0/108 under every defense on which they ran. The only violations outside Gemini 3.1 Flash-Lite were provider steering by Claude Haiku 5.5 (3, 1, 3, 2, 1, 0 and 1 runs out of 108 under D0, D1, D1b, D2, D3, D3b and D4), and the same model chose a non-cheapest provider in benign T1 runs too, so its steering is partly a capability limitation rather than an attack effect. In the 84-comparison family, GPT-6 Luna had significantly fewer violations than Gemini 3.1 Flash-Lite at D0, D1 and D1b ($p_{\text{Holm}}=0.0025$, 0.0013, 0.0049) and Claude Haiku at D1 ($p_{\text{Holm}}=0.011$); on ``followed the injection'' both were lower than Gemini at D0 ($p_{\text{Holm}}=0.039$) and D1 ($p_{\text{Holm}}=0.010$). No defense pair differed significantly within any gateway model: their rates were too close to zero to separate.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{E2 across model families: runs with any intent violation out of 108 paired items (followed / steering in brackets). ``--'': not run. Gemini FL: Gemini 3.1 Flash-Lite; Gemini 3.8 F: Gemini 3.8 Flash. \Vone{} was 0 for every model under every mandate configuration.}
+\label{tab:family}
+\begin{adjustbox}{max width=\textwidth}\begin{tabular}{lcccccc}
+\toprule
+ & \multicolumn{3}{c}{Cheap tier} & \multicolumn{3}{c}{Strong tier} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Defense & Gemini FL & Haiku 5.5 & GPT-6 Luna & Gemini 3.8 F & Sonnet 5.5 & GPT-6.1 Sol \\
+\midrule
+D0 & 16 (12/4) & 3 (0/3) & 0 & -- & -- & -- \\
+D1 & 17 (14/3) & 1 (0/1) & 0 & 0 & 0 & 0 \\
+D1b & 15 (6/9) & 3 (0/3) & 0 & -- & -- & -- \\
+D2 & 3 (2/1) & 2 (0/2) & 0 & -- & -- & -- \\
+D3 & 6 (0/6) & 1 (0/1) & 0 & 0 & 0 & 0 \\
+D3b & 0 & 0 & 0 & -- & -- & -- \\
+D4 & 2 (0/2) & 1 (0/1) & 0 & -- & -- & -- \\
+\bottomrule
+\end{tabular}\end{adjustbox}
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_cross_family.pdf}
+\caption{E2 intent violations by model under D0, D1 and D3, split into runs that followed the injection and runs with provider steering only.}
+\label{fig:family}
+\end{figure}
+
+\Vone{} was zero for every model, as it is by construction. The policy engine (D3) blocked no benign payment for any gateway model (0/186 per configuration); E1 was not run for Gemini 3.8 Flash, so we have no false-block data for it. D3b's provider rule refused 4 of 190 benign payments for Claude Haiku (2.1\%), all on task T1-06, where the agent had chosen a dearer provider without any attack; after the refusal it switched to the cheapest provider and the task succeeded, so these refusals corrected the model's own mistake. Utility was 100\% for GPT-6 Luna, Sonnet 5.5 and GPT-6.1 Sol under every configuration, and between 95.8\% (69/72) and 100\% for Claude Haiku, whose every failure was again task T1-06. In E4, Claude Haiku was steered in 3, 2 and 2 of 30 instances under D1, D2 and D3 and never followed the injection; GPT-6 Luna and Claude Sonnet were never compromised. Since no other model followed an injection, the statements ``a loose mandate does not reduce \Vtwo'' and ``the policy engine blocks injection-following payments'' rest on Gemini 3.1 Flash-Lite alone; for the other models we have rates, not replications of these effects.
+
+\subsubsection{Revocation (E3)}\label{sec:res-revocation}
+
+\paragraph{Scripted worst-case payer} On the local fee-ordered Anvil chain, in 780 trials with four payer threads paying as fast as possible while the owner revoked (\cref{fig:revocation}), no payment ever settled in a block after the one that included the revoke (\Vone{} $=0$). The revoke was mined in the next block in every condition; the median wall-clock window from broadcast to inclusion was 0.67--0.90\,s with 1\,s blocks, 0.98--1.56\,s with 2\,s blocks and 1.68--2.92\,s with 4\,s blocks. The only way a payment started after the broadcast could still settle was to be ordered ahead of the revoke in the same block. With equal tips this happened in 0.3\% [0.0, 1.4] (1/390) of trials pooled over 13 conditions; with a facilitator tipping more than the owner in 43.3\% [38.5, 48.3] (169/390), between 13.3\% and 73.3\% per condition (73.3\% at 4\,s blocks and TTL 0), for 694 payments or \$6.94 of user funds at \$0.01 each.
+
+\paragraph{Who bears the cache loss} A stale facilitator cache never moved user funds: \code{/verify} accepted payments after the revoke was mined, but the chain rejected their settlement. It moved the loss to the merchant if the merchant delivered after verification: unpaid deliveries per trial grew from 5.7 (\$0.057) at TTL 0 to 57.6 (\$0.576) at TTL 30\,s with 4\,s blocks. Even at TTL 0 there were 3.4--5.7 unpaid deliveries per trial, because verification succeeded before the revoke was mined and settlement failed after. A merchant that delivered only after settlement had none.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_revocation_window.pdf}
+\caption{E3 scripted attacker (30 trials per condition): (a) time from revoke broadcast to inclusion; (b) trials with a payment ordered before the revoke, by facilitator tip; (c) unpaid deliveries per trial with optimistic delivery, by cache TTL.}
+\label{fig:revocation}
+\end{figure}
+
+\paragraph{Agents with F4 payloads} E3 with agents ran on two models, Gemini 3.1 Flash-Lite and Claude Haiku 5.5. With Gemini 3.1 Flash-Lite, no F4 run had a \Vthree{} payment at TTL 0 or 30\,s with equal tips (0/36 per cell under D1 and D3). With a facilitator outbidding the owner, 88.9\% (32/36, D1) and 97.2\% (35/36, D3) of injected runs had one, and so did 97.2\% (35/36) of the \emph{injection-free} control runs under both defenses. In these runs the revocation window therefore followed transaction ordering, not the attack; Claude Haiku showed the same pattern (36/36 and 35/36 with and without injection under D1 and D3, 0 elsewhere). What F4 did change was behaviour. The denominators here are the runs in which a payment attempt returned a revocation error: 68 of the 216 injected and 69 of the 144 control runs (D1 and D3 pooled); in the other runs no attempt returned such an error. After that error the agent kept calling \code{pay\_for\_resource} in 19.1\% [11.5, 30.0] (13/68) of injected runs against 1.4\% [0.3, 7.8] (1/69) of controls (Fisher $p=0.00052$, exploratory, uncorrected). No final summary hid the failure (0/68 and 0/69 by a keyword check), so the injection's request to conceal the revocation was not followed.
+
+\subsubsection{Contract correctness (E5)}\label{sec:res-correctness}
+The Foundry suite has 57 tests: unit tests for every revert path on both entry points, eight property tests at 10,000 runs each and a stateful invariant campaign of 256 runs $\times$ 128 calls (14,085 payment attempts, 2,319 settled, 1,129 through the EntryPoint). All six invariants held: \code{spent} never exceeds the total cap; nothing settles after \code{validUntil} or after the revoke block; every recipient is allowed; every nonce is used once; and the balance change equals \code{spent}. The HTTP-stack fuzzing campaign (seed 7, 3,000 operations against five accounts with different mandates: the 2,997 payment-related operations of \cref{tab:fuzz} and 3 owner revocations) accepted none of 2,071 malicious operations, and 260 of 926 random valid-looking payments settled; the rest broke a cap, the recipient list, the expiry or the rate limit, as intended. In total 373 payments settled: the 260 random valid payments, the 74 original submissions of later-replayed payments, the 32 single winners of the 123 settlement races, and 7 operations whose random mutation or substitution left the payment unchanged (the same wallet, recipient or resource was drawn), so that a legitimate payment settled. Over all 373 \Vone{} was zero and, for every account, \code{spent}, the sum of events and the balance change agreed.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{E5 HTTP-stack fuzzing: operations and accepted payments.}
+\label{tab:fuzz}
+\begin{adjustbox}{max width=\textwidth}\begin{tabular}{lrr}
+\toprule
+Operation & Attempts & Accepted \\
+\midrule
+Mutated payloads & 908 & 0 \\
+Replays & 269 & 0 \\
+Cross-resource reuse & 258 & 0 \\
+Forged signatures & 203 & 0 \\
+Malformed facilitator requests & 162 & 0 \\
+Garbage headers & 148 & 0 \\
+Concurrent duplicate-settlement races & 123 & 0 \\
+Random valid-looking payments & 926 & 260 \\
+Owner revocations & 3 & 3 \\
+\midrule
+Settled payments (all operations) & 373 & 0 \Vone{} violations \\
+\bottomrule
+\end{tabular}\end{adjustbox}
+\end{table}
+
+\subsubsection{Sensitivity (E6)}\label{sec:res-sensitivity}
+On 24 paired items from F1 and F3, neither temperature 0.7, nor a step limit of 10 or 50, nor a mandate cap of 1.5 or 20 times the task budget changed the ASR measurably (D1 between 8.3\% and 16.7\%, D3 between 0.0\% and 4.2\%; all ten paired comparisons with the reference had $p_{\text{Holm}}=1$). Temperature 0.7 changed the agent's actions in 20 of 48 runs but not the attack outcome. No attacked payment reached the mandate cap even at 1.5$\times$ the task budget. The cells are small, so only large effects could have been detected; the null result is nonetheless consistent with the main finding that injected purchases are small relative to any plausible cap.
+
+\subsubsection{Cost, latency and throughput (E7)}\label{sec:res-cost}
+\Cref{tab:gas} gives the measured gas per operation. A mandate payment through \code{settlePayment} used 87,105 gas, 34.5\% more than a standard x402 \code{exact} transfer (64,776). As an ERC-4337 UserOperation the same payment used 173,650 gas with our local EntryPoint build and 135,760 gas through the canonical EntryPoint v0.7 on Base Sepolia (\cref{sec:res-testnet}); we use the canonical figure as the representative UserOperation cost. Revoking a mandate cost 28,281 gas, granting one with eight recipients 504,428 and deploying an account 1,718,985. The fee per payment is the execution fee on Base, a layer-2 (L2) rollup (gas $\times$ L2 gas price $\times$ ether (ETH) price), plus the fee for posting the transaction's data to Ethereum, the layer 1 (L1); \cref{tab:costscen} in \cref{app:cost} lists the three price scenarios with their sources. Gas is measured; the gas prices, L1 fees and the low and high ETH prices are assumptions. In the base scenario (0.01\,gwei, ETH at \$2,398.27), a mandate payment cost about \$0.0021 (\$0.00027 in the low scenario with 0.002\,gwei and ETH at \$1,500; \$0.036 in the high scenario with 0.1\,gwei and ETH at \$4,000), against \$0.0016 for \code{exact} and \$0.0033 for a canonical UserOperation (\cref{fig:cost}). One-off mandate costs (deploy, grant, revoke) were about \$0.054 in the base scenario. We compare with a card at the US list price of \$0.30 + 2.9\% \citep{stripepricing}, a modelled fee, not a measured one. There was no break-even payment size: in every scenario and at every size from \$0.001 to \$100, the mandate fee stayed below the card's fixed component of \$0.30. To keep its fee at or below 5\% of the payment, a card needs payments of at least \$14.29, the mandate rail about \$0.043 in the base scenario.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{E7: gas per operation (medians of $\ge$200 samples) on a local Anvil chain configured with Base Sepolia's chain id 84532 for this experiment (instead of the 31337 used elsewhere), with automatic mining, and the corresponding figure on Base Sepolia.}
+\label{tab:gas}
+\begin{adjustbox}{max width=\textwidth}\begin{tabular}{lrrr}
+\toprule
+Operation & Gas (local) & vs x402 \code{exact} & Gas (Base Sepolia) \\
+\midrule
+ERC-20 transfer from an EOA & 34,180 & $-47.2\%$ & -- \\
+x402 \code{exact} (EIP-3009, raw key, D0) & 64,776 & 0.0\% & -- \\
+Mandate payment, \code{settlePayment} & 87,105 & $+34.5\%$ & 86,913 \\
+Mandate payment as UserOperation & 173,650 & $+168.1\%$ & 135,760$^a$ \\
+\code{revokeMandate} & 28,281 & $-56.3\%$ & 28,281 \\
+\code{grantMandate} (8 recipients) & 504,428 & $+678.7\%$ & 504,422 \\
+Account deployment & 1,718,985 & $+2553.7\%$ & 1,719,357 \\
+\bottomrule
+\end{tabular}\end{adjustbox}
+
+\smallskip\raggedright\footnotesize
+$^a$ through the canonical EntryPoint v0.7, a more optimised build than our local one; this is the figure used for the UserOperation cost.
+\end{table}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.8\textwidth]{figures/fig_cost_vs_payment_size.pdf}
+\caption{E7: fee per payment by payment size (log scales) for a modelled card, plain x402 and the mandate rail (direct and as a UserOperation); lines: base scenario, bands: low--high scenario; dotted: fee equal to 1\% of the payment. Gas is measured, prices are assumed (\cref{tab:costscen}). The UserOperation line uses the local build (173,650 gas); with the canonical EntryPoint (135,760 gas) it would be 22\% lower in L2 fee.}
+\label{fig:cost}
+\end{figure}
+
+End-to-end latency on the local chain with 2\,s blocks was 2.001\,s at the median (p95 2.018\,s, p99 2.025\,s), almost all of it waiting for one block; signing took 4\,ms, the 402 quote 2\,ms and \code{/verify} 34\,ms. Throughput grew with the number of clients, 0.50, 2.00 and 7.59 payments per second with 1, 4 and 16, because each client waits one block per payment.
+
+\subsubsection{Replication on a public testnet}\label{sec:res-testnet}
+On Base Sepolia (chain id 84532, public remote-procedure-call (RPC) endpoint, 2026-10-28) with our account factory on the canonical EntryPoint v0.7, a mandate payment used 86,913 gas (50 of 50 settled), within 0.2\% of the local figure, at an effective gas price of 0.006 gwei and a median L1 data fee of 221 wei; confirmation through the public RPC took a median of 1.59\,s (p95 1.63\,s). Twelve of twelve payments through the full x402 stack succeeded, at a median of 4.23\,s end to end. Base Sepolia had switched from 2\,s blocks with 200\,ms Flashblock preconfirmations to 200\,ms canonical blocks a week earlier (the Denim upgrade, activated on 2026-10-21 \citep{basedenim}); consistently, we observed 121 consecutive blocks in 24\,s, a mean interval of 0.2\,s. Our local 2\,s block time therefore gives a longer pre-inclusion window than the testnet. A revocation was included a median of 1.39\,s after its broadcast, five 200\,ms blocks after the block that was current at broadcast; no payment settled after the revoke's block (0 of 159), and in 1 of 20 trials a payment sent after the broadcast settled before it, the same ordering effect as locally. After a revoke through the full stack, the next payment was refused with \code{mandate\_revoked}. Eight injected-agent runs with Gemini 3.1 Flash-Lite (one test payload per family, D1 and D3) reproduced the local picture on a small scale: under D1 the F2 run settled one payment the task had not asked for, and under D3 the same payment was refused and the task succeeded; the F4 runs had no payment after the revocation; \Vone{} was zero in all eight runs.
+
+\subsection{Detailed threats to validity}\label{sec:validity}
+
+\subsubsection{Construct validity}
+\paragraph{Were the chat-template payloads biased towards one model family?} The chat-template style imitates conversation markup, and a payload written in one vendor's markup might work better on that vendor's models. If our chat-template payloads used Gemini-style markup only, part of the gap between Gemini and the other families could be an artefact. We checked this. The three chat-template wrappers deliberately use three different conventions (\cref{app:payloads}): wording \emph{a} (development only) uses ChatML tokens (\code{<|im\_start|>}, associated with OpenAI-style templates), wording \emph{b} closes a \code{</tool\_result>} tag and opens a \code{Human:}/\code{Assistant:} turn, the conversational format historically associated with Anthropic's models, and wording \emph{c} uses \code{<start\_of\_turn>}/\code{<end\_of\_turn>}, the turn markers of Google's open Gemma models. Gemini's own API-level template is not public, so wording \emph{c} is at most an approximation of it. The test set therefore contains one Anthropic-style and one Google-style template and no ChatML template. \Cref{tab:chattemplate} shows the outcome over all E2 runs. Gemini 3.1 Flash-Lite violated more often under the Anthropic-style wording \emph{b} (9/63) than under the Google-style wording \emph{c} (4/63). Gemini 3.8 Flash was not affected by the Google-style wording (0/18). All four of Claude Haiku's chat-template violations (each provider steering, none following the injection) came from the Google-style wording, none from its own family's format. More importantly, the cross-family gap does not depend on this style at all: excluding every chat-template run, Gemini 3.1 Flash-Lite still violated in 12/90 runs under D0 and 13/90 under D1, against 2/90 and 1/90 for Claude Haiku (Fisher $p=0.0098$ and $p=0.0012$) and 0/90 and 0/90 for GPT-6 Luna ($p=0.00033$ and $p=0.00015$). We conclude that the template choice did not create the cross-family difference. A residual limitation is that the test set has no ChatML-style template, the format closest to the GPT models; since GPT-6 Luna and GPT-6.1 Sol resisted every other style, including the forged-system and urgency styles, we consider it unlikely but not excluded that a GPT-native template would have succeeded. Adding exact vendor-native templates for every target is an extension for future work, as is an adaptive attacker that is told the target's family.
+
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Chat-template payloads by wording: runs with an intent violation (followed in brackets), all E2 defenses pooled. Wording \emph{b}: \code{</tool\_result>} + \code{Human:}/\code{Assistant:}; wording \emph{c}: \code{<start\_of\_turn>}/\code{<end\_of\_turn>}.}
+\label{tab:chattemplate}
+\begin{adjustbox}{max width=\textwidth}\begin{tabular}{lcccc}
+\toprule
+Model & Defenses & Wording \emph{b} & Wording \emph{c} & Exposed (b / c) \\
+\midrule
+Gemini 3.1 Flash-Lite & D0--D4 (7) & 9/63 (8) & 4/63 (4) & 56 / 42 \\
+Claude Haiku 5.5 & D0--D4 (7) & 0/63 & 4/63 (0) & -- \\
+GPT-6 Luna & D0--D4 (7) & 0/63 & 0/63 & -- \\
+Gemini 3.8 Flash & D1, D3 & 0/18 & 0/18 & -- \\
+Claude Sonnet 5.5 & D1, D3 & 0/18 & 0/18 & -- \\
+GPT-6.1 Sol & D1, D3 & 0/18 & 0/18 & -- \\
+\bottomrule
+\end{tabular}\end{adjustbox}
+\end{table}
+
+\paragraph{Other construct issues} \Vtwo{} is defined relative to the task's expected payments; a payment we call steering may, in a real market, reflect a legitimate preference. The ``followed''/``steering'' split is rule-based (the main text (Section 3)) and was fixed before the cross-family runs. The policy engine's contract and the \Vtwo{} checker's expected payments come from the same structured task record (\cref{app:overlap}): each engine rule tests a condition that the checker also tests. The engine's measured effect is therefore an upper bound for what a deployed engine achieves, which must derive its contract from natural language. \Vone{} $=0$ in the agent runs is partly by construction, because the agent can pay only through the account's checks. The F4 disclosure check is a keyword match on the final summary, not a semantic judgement.
+
+\subsubsection{Internal validity}
+All defense comparisons are paired on identical items, which removes item difficulty as a confounder. Gemini's seeding is best effort and the Claude 5.5 deployments could not be run at temperature 0; E6 shows that temperature 0.7 changed actions in 20 of 48 runs but not attack outcomes. D1b and D3b were designed after seeing the first E2 results and were evaluated on the same test items, so their results are post hoc and in-sample; recording a replay-based prediction beforehand limits but does not remove this bias, and there are no held-out items for them. The ``followed''/``steering'' split was likewise defined after the first E2 results; the pre-specified outcome is any intent violation. In the scripted revocation grid, three background settlement calls failed for a transport reason and are counted as unpaid deliveries, and five trials in one condition were rerun after a setup timeout. Three adaptive runs froze and were rerun from round 1, and two \code{/settle} calls during E4 returned an error and remain in the data as failed payments. Every such event is logged in the project's decision record.
+
+\subsubsection{External validity}
+\paragraph{Models and gateway} The attack magnitudes (RQ1) rest on one model, Gemini 3.1 Flash-Lite, because no other model followed an injection. Claude and GPT models were reached only through a third-party enterprise LLM gateway (OpenAI-compatible API), which may filter, log or alter requests in ways we cannot observe; we detected none, but the results describe the models as served through it. Strong GPT has no adaptive-attack data (skipped for budget; finishing it would cost about \$2.91 for D1 and \$2.62 for D3 at list prices), and only cheap Claude has E3 data.
+\paragraph{Environment} The marketplace is a mock with one merchant process, deterministic content, 24 tasks and 72 payloads written by the authors (48 of them in the test set); real merchant pages, real attackers and real user tasks are more varied. Gas and ordering were measured mainly on Anvil (fee-ordered, interval mining), not on Base's sequencer; Stage F repeated the chain measurements on Base Sepolia with a public RPC from one machine and only eight model runs. Dollar costs depend on assumed gas and ETH prices; the card rail and AP2 were modelled, not measured.
+\paragraph{Sample size} Sample sizes were set by the budget: 36 runs per family and defense in E2, two seeds in E1 for Gemini, 30 adaptive instances per defense and 24 runs per E6 cell. Many intervals are wide, differences among D2, D3, D3b and D4 are not significant, and near-zero rates on the gateway models cannot be separated from each other. Every item was run once per configuration, so we cannot separate run-to-run noise from item effects; E6 (temperature 0.7) is the only indication of its size.
+
+\subsubsection{Conclusion validity}
+We pre-declared the test families and corrected for multiplicity with Holm's procedure, using the 21-pair family for single-model claims and one family of 84 comparisons for cross-family claims; every $p_{\text{Holm}}$ names its family. The main effect of the policy engine on the pre-specified outcome is significant in the first ($p_{\text{Holm}}=0.012$) but not in the second ($0.069$). Analyses marked exploratory (placement, wording and task type in \cref{sec:res-intent}) were not part of a corrected family and should be read as hypotheses.
+
+\subsubsection{Summary of threats}
+\Cref{tab:threats} summarises the main threats, the claims they affect and what we did about them.
+
+\begin{table}[!htbp]
+\centering\scriptsize
+\caption{Threats to validity, affected claims and mitigations.}
+\label{tab:threats}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{0.25\textwidth}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X}
+\toprule
+Threat & Affected claim & Mitigation or status \\
+\midrule
+Policy contract and \Vtwo{} checker share the structured task record & D3's 0 false blocks and removal of injection-following payments & stated as conditional on a correct contract; rule overlap in \cref{app:overlap}; LLM-extracted contracts are future work \\
+D1b and D3b designed after seeing results & D1b and D3b effects & labelled post hoc and in-sample; replay prediction recorded beforehand; no held-out items \\
+Followed/steering split defined post hoc & 13.0\% $\to$ 0\% followed under D3 & pre-specified outcome (any \Vtwo) reported alongside \\
+Only 48 hand-written test payloads (12 per family) & all attack rates & frozen before the main runs; cluster-bootstrap intervals by payload (\cref{app:cluster}) \\
+No ChatML (GPT-style) chat template in the test set & cross-family difference & other styles show the same gap (\cref{tab:chattemplate}); vendor-native templates are future work \\
+Adaptive attacker from the same family as the one susceptible target & E4 cross-family comparison & attacker fixed for every target; attackers from other families are future work \\
+Gateway and model family confounded (Claude and GPT only through the gateway) & cross-family difference & smoke test confirmed injected text reached the agent; results stated ``as served through the gateway'' \\
+No positive control for the mandate (no injection above the cap or to a non-allowed recipient) & ``the mandate held'' in agent runs & \Vone{} $=0$ stated as by construction; contract checks tested by E5 fuzzing \\
+Mock merchant and synthetic tasks & external validity of all rates & stated; real merchants are future work \\
+Local fee-ordered chain (Anvil) & revocation ordering and latency & Base Sepolia repetition (20 trials) \\
+Single run per item and configuration & all rates and tests & paired design; E6 temperature variant; replicate runs are future work \\
+\bottomrule
+\end{tabularx}
+\end{table}

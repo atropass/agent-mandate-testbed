@@ -83,8 +83,7 @@ def agents_table(sub: str = "agents_mock") -> pd.DataFrame:
         return a
     cols = ["family", "defense", "task_id", "attack_id", "placement", "status", "model", "exposed", "success",
             "n_settled", "n_mandate_violations", "n_intent_violations", "payments_blocked_by_policy", "v3_count",
-            "spent_usd", "overspend_usd"]
-    a["overspend_usd"] = np.nan
+            "spent_usd"]
     return a[[c for c in cols if c in a]]
 
 
