@@ -19,7 +19,6 @@ results/raw/
 *.blg
 *.out
 *.synctex.gz
-paper_short/main.pdf
-paper_short/highlights.pdf
-paper_short/supplement/supplement.pdf
+paper_short/
+paper_full/
 d00mathon/
