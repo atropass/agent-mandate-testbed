@@ -140,7 +140,8 @@ revokes; 30 trials per condition, 780 trials; local Anvil; `tab_revocation_scrip
 
 - No payment ever settled in a block after the one that included the revoke (V1 = 0 in all 780
   trials).
-- The revoke was mined in the next block (median 1 block in every condition); the median
+- The revoke was mined in the next block in 715 of 780 trials, 2 or 3 blocks later in the other 65
+  (median 1 block in every condition); the median
   wall-clock window per condition was 0.67-0.90 s with 1 s blocks, 0.98-1.56 s with 2 s blocks and
   1.68-2.92 s with 4 s blocks.
 - When the facilitator used the same tip as the owner, a payment started after the revoke
@@ -211,8 +212,8 @@ Gas (local Anvil with Base Sepolia's chain id, 200+ samples each, `tab_gas`):
 |---|---|---|
 | ERC-20 transfer from an EOA | 34,180 | -47.2% |
 | x402 `exact` (EIP-3009, raw key, D0) | 64,776 | 0.0% |
-| mandate payment, `settlePayment` | 87,105 | +34.5% |
-| mandate payment as ERC-4337 UserOperation | 173,650 | +168.1% |
+| mandate payment, `settlePayment` (direct settlement; 86,913 on Base Sepolia, n = 50) | 87,105 | +34.5% |
+| mandate payment, local chain, ERC-4337 UserOperation (135,760 on Base Sepolia, n = 5) | 173,650 | +168.1% |
 | `revokeMandate` | 28,281 | -56.3% |
 | `grantMandate` (8 recipients) | 504,428 | +678.7% |
 | account deployment (no proxy) | 1,718,985 | +2553.7% |

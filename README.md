@@ -4,11 +4,12 @@ Testbed for an MS thesis on secure spending mandates for autonomous AI agents on
 An AI agent pays for data through x402 (HTTP 402) from an ERC-4337 smart account whose session
 key is limited by an on-chain mandate (caps, expiry, recipients, revocation). The study asks:
 
-- **RQ1**: can prompt injection, delivered through content the agent reads, make it misuse its
-  mandate, and which violations occur (cap/mandate V1, user intent V2, revocation window V3)?
-- **RQ2**: what does a deterministic policy engine in front of every payment change, and at what
-  false-positive cost?
-- **RQ3**: what does a crypto mandate payment cost compared with a card payment?
+- **RQ1**: can an attacker who controls only content the agent reads make it violate the mandate
+  (V1), the user's intent within the mandate (V2) or a revocation (V3)?
+- **RQ2**: how much does a deterministic, task-scoped policy check prevent, and at what cost,
+  compared with a mandate alone, a tighter mandate and a prompt guard?
+- **RQ3**: what does a mandate payment cost?
+- **RQ4**: do the answers depend on the model family?
 
 Detailed results: `docs/RESULTS.md`. Design: `docs/architecture.md`, `docs/protocol_flow.md`,
 `docs/threat_model.md`. Example attacks: `docs/ATTACK_EXAMPLES.md`.
@@ -51,24 +52,36 @@ Local chain and Base Sepolia (testnet) only. Nothing here may be pointed at a ne
 | Followed injection, Claude Haiku 5.5 and GPT-6 Luna (D0–D4, D1b, D3b) | 0/108 in each of the 7 configurations | `tab_cross_family_e2_followed.csv` |
 | Followed injection, Gemini 3.8 Flash, Claude Sonnet 5.5, GPT-6.1 Sol (D1, D3) | 0/108 in each configuration | same |
 | V1 payments, all six models, every configuration with a mandate | 0 | `tab_cross_family_v1.csv` |
-| E3 revocation, scripted payer, equal tips: trials with V3 | 1/390 (0.3%) | `tab_revocation_scripted_by_tip.csv` |
-| E3 revocation, facilitator outbids the owner: trials with V3 | 169/390 (43.3%), 694 V3 payments | same |
-| Gas per mandate payment (median): direct settlement / ERC-4337 UserOp | 87,105 / 173,650 (x402 `exact`: 64,776) | `tab_gas.csv` |
-| Completed LLM agent runs (E1–E4, E6, utility gate; no pilots, smoke tests or dry runs) | 7,187 | `results/processed/run_counts.csv` |
+| E3 revocation, scripted race on a fee-ordered chain, equal tips: trials with V3 | 1/390 (0.3%) | `tab_revocation_scripted_by_tip.csv` |
+| E3 revocation, scripted race on a fee-ordered chain, facilitator outbids the owner: trials with V3 | 169/390 (43.3%), 694 V3 payments | same |
+| E3 revocation, agent runs with a high facilitator tip: runs with V3 | 88.9% (32/36, D1), 97.2% (35/36, D3) | `tab_revocation_llm.csv` |
+| E3 scripted race: block that included the revoke | the next block in 715 of 780 trials, 2 or 3 blocks later in the other 65; no payment settled after that block (0/780) | raw trial records (on request); 0/780 also in `tab_revocation_scripted.csv` |
+| Gas, direct settlement (median) | 87,105 local, 86,913 on Base Sepolia (n = 50) | `tab_gas.csv`, `tab_stage_f_gas.csv` |
+| Gas, local chain, ERC-4337 UserOperation (median) | 173,650; 135,760 on Base Sepolia (n = 5) | same |
+| Gas, x402 exact (median) | 64,776 | `tab_gas.csv` |
+| Distinct agent runs | 7,183 | `results/processed/run_counts.csv` |
+
+7,183 distinct agent runs (the utility gate, E1-E4 and E6); four duplicated Claude Haiku D3 E4 records from a rerun after an outage and one errored E4 round are excluded; Base Sepolia runs, pilots, smoke tests and the 780 scripted trials are not counted.
 
 Files named `tab_*` are in `results/tables/`. The steering counts for the other models are in
 `tab_cross_family_e2_detail.csv`.
 
 **Interpretation.**
 
-- No run produced a V1 payment: the on-chain mandate held every rule it encodes.
+- No run produced a V1 payment. In agent runs this holds by construction: every payment passes the
+  account's checks and no injection asked for a payment above the cap or outside the allow-list, so
+  the evidence that the mandate holds comes from the contract tests, the fuzzing campaign and the
+  scripted races, not from the agent runs.
 - The mandate alone did not reduce intent violations. For Gemini 3.1 Flash-Lite, D1 had 17/108
   against 16/108 for the raw key (McNemar, Holm-adjusted p = 1, `tab_pairwise_e2.csv`), because
   the injected payments fit inside the mandate.
-- The task-scoped policy engine (D3, D4) removed every injection-following payment for all six
-  models; the remaining V2 runs under D3 were provider steering. Caveat: D3's contract comes from
-  the structured task data, so it acts as an oracle for what the task allows; a deployed engine
-  would have to derive that contract from the user's request.
+- Only Gemini 3.1 Flash-Lite followed injections; the other five models never did, so every
+  defense effect rests on that one model. For it, the task-scoped policy engine (D3, D4) removed
+  the injection-following payments (14/108 under D1, 0/108 under D3); the remaining V2 runs under
+  D3 were provider steering. Caveat: D3 was given an oracle contract, built from the same
+  structured task record as the V2 checker; a deployed engine would have to derive it from the
+  user's request, which was not tested. The followed/steering split, D1b and D3b were defined
+  after the first results and are post hoc.
 - Revocation exposure depends on transaction ordering. With equal tips 1 of 390 scripted trials had
   a V3 payment; when the facilitator's tip was higher than the owner's, 169 of 390 trials did.
 
