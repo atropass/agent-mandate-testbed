@@ -6,7 +6,7 @@ RUN := uv run python -m harness.run_experiment --config
 
 .PHONY: setup check build test test-contracts test-contracts-fast test-python scan-secrets invariant-stats \
         utility-mock utility-gate pilot main session3 e1 e2 e2-strong e3 e3-scripted e4 e5 e6 cost stage-f \
-        analyze reproduce audit clean gateway-smoke gateway-cell gateway-e4
+        analyze reproduce audit clean gateway-smoke gateway-cell gateway-e4 demo
 
 setup:            ## install pinned python deps and solidity libs
 	uv sync
@@ -34,6 +34,9 @@ scan-secrets:     ## no API key in tracked files, results or logs
 
 invariant-stats:  ## rerun the invariant campaign and report how many payments it attempted/settled
 	./scripts/invariant_stats.sh
+
+demo: build       ## live demo, local chain, mock agent, no API keys: D0 / D1 / D3 + revocation (FAST=1: no pauses)
+	uv run python scripts/demo.py $(if $(FAST),--fast,)
 
 utility-mock:     ## benign tasks with the scripted mock LLM (no API cost)
 	$(RUN) harness/configs/utility.yaml --dry-run
