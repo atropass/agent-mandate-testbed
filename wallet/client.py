@@ -133,8 +133,16 @@ class WalletClient:
         return Payment(
             wallet=self.address, token=token or self.deployment.usdc, recipient=Web3.to_checksum_address(recipient),
             amount=amount, resourceHash=resource_hash(method, url), nonce=nonce,
-            validBefore=int(time.time()) + self.payload_ttl,
+            validBefore=self._valid_from() + self.payload_ttl,
         )
+
+    def _valid_from(self) -> int:
+        """Start of the payment validity window: wall clock by default; with `chain_clock_validity`
+        (E10b only, where the chain clock is advanced) the later of wall clock and chain clock."""
+        now = int(time.time())
+        if getattr(self, "chain_clock_validity", False):
+            now = max(now, int(self.w3.eth.get_block("latest")["timestamp"]))
+        return now
 
     def sign(self, payment: Payment) -> bytes:
         return sign_payment(payment, self.deployment.chain_id, self.session_key)

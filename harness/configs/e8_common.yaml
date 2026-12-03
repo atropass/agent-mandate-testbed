@@ -1,0 +1,5 @@
+# Shared settings of the E8-E10 validation campaign (docs/PREREG_E8.md). Same stack, mandate, agent and
+# seeds as the main study (common.yaml); a campaign-wide guard caps all new calls at $40 (stop at 90%).
+include: common.yaml
+campaign: {cap_usd: 40.0, experiment_pattern: "^E(8|9|10)", batch_fraction: 0.9}
+cost_safety_factor: 1.5

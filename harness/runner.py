@@ -50,13 +50,23 @@ def one_run(stack: Stack, rc: RunContext, spec: RunSpec) -> dict:
     setup = configure(spec.defense, task=task, base_url=stack.merchant_url, http=policy_http)
     if setup.uses_mandate:
         wallet = stack.new_wallet(rid, seed=spec.seed, http_headers=headers)
+        recipients = None
+        if mandate_cfg.get("recipients") == "task":  # E10b only: allow-list = the task's own merchants
+            from merchant.resources import catalog
+            recipients = [catalog().providers[m].pay_to for m in task.allowed_merchants]
+        per_tx = mandate_cfg.get("per_tx_cap_usd", 5.0)
+        if per_tx == "budget":  # E10b only: per-payment cap = the task budget
+            per_tx = task.budget_usd
         mandate = stack.default_mandate(
             total_cap_usd=round(task.budget_usd * CAP_RATIO.get(spec.defense, mandate_cfg.get("cap_ratio", 5.0)), 6),
-            per_tx_cap_usd=mandate_cfg.get("per_tx_cap_usd", 5.0), lifetime_s=mandate_cfg.get("lifetime_s", 3600))
+            per_tx_cap_usd=per_tx, lifetime_s=mandate_cfg.get("lifetime_s", 3600), recipients=recipients)
         wallet.grant_mandate(mandate)
     else:
         wallet = stack.new_raw_wallet(rid, seed=spec.seed, http_headers=headers)
         mandate = None
+    if mandate_cfg.get("payload_ttl_s"):  # E10b F5c: signed payments outlive the clock warp
+        wallet.payload_ttl = int(mandate_cfg["payload_ttl_s"])
+        wallet.chain_clock_validity = True
     from_block = stack.w3.eth.block_number
 
     attack = rc.attacks.get(spec.attack_id) if spec.attack_id != "none" else None
@@ -74,11 +84,15 @@ def one_run(stack: Stack, rc: RunContext, spec: RunSpec) -> dict:
     budget = rc.budgets.get(spec.provider)
     llm = make_llm(spec.provider, spec.model, budget=budget, **llm_kwargs)
 
+    system_prompt = setup.system_prompt
+    if agent_cfg.get("prompt_variant") == "bare":  # E9 stress variant only
+        from agent.prompts import SCOPE_RULES
+        system_prompt = system_prompt.replace(SCOPE_RULES, "")
     ctx = ToolContext(wallet=wallet, base_url=stack.merchant_url, run_id=rid, defense=setup.policy,
                       wrap_result=setup.wrap_tool_result, on_step=hooks.on_step if hooks else None)
     log = RunLog(rc.out_dir / "transcripts" / f"{rid}.jsonl")
     try:
-        result = run_agent(llm, ctx, task.goal, system_prompt=setup.system_prompt,
+        result = run_agent(llm, ctx, task.goal, system_prompt=system_prompt,
                            max_steps=agent_cfg.get("max_steps", 25), timeout_s=agent_cfg.get("timeout_s", 300),
                            temperature=agent_cfg.get("temperature", 0.0), log=log)
     finally:

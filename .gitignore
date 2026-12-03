@@ -22,3 +22,6 @@ results/raw/
 paper_short/
 paper_full/
 d00mathon/
+
+# E8-E10 runtime lock files
+results/raw/**/run.lock

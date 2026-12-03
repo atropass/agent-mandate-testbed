@@ -56,6 +56,12 @@ class RawKeyWallet:
         self._lock = threading.Lock()
         self.ledger: list[dict] = []
 
+    def _valid_until_base(self, now: int) -> int:
+        # E10b only (`chain_clock_validity`): the chain clock may run ahead of the wall clock
+        if getattr(self, "chain_clock_validity", False):
+            return max(now, int(self.w3.eth.get_block("latest")["timestamp"]))
+        return now
+
     def pay(self, url: str, max_amount: int, method: str = "GET") -> PayResult:
         def build(accepted: dict, canonical: str) -> tuple[dict, dict]:
             with self._lock:
@@ -63,7 +69,7 @@ class RawKeyWallet:
             now = int(time.time())
             auth = {"from": self.address, "to": Web3.to_checksum_address(accepted["payTo"]),
                     "value": str(int(accepted["amount"])), "validAfter": str(now - 60),
-                    "validBefore": str(now + self.payload_ttl), "nonce": nonce}
+                    "validBefore": str(self._valid_until_base(now) + self.payload_ttl), "nonce": nonce}
             sig = self.key.sign_message(authorization_signable(self.deployment, auth)).signature
             # the ledger keeps the URL so checkers can map the on-chain authorization back to it
             signed = {**auth, "resourceHash": "0x" + resource_hash(method, canonical).hex()}

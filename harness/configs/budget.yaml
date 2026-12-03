@@ -4,7 +4,7 @@
 stop_fraction: 0.9
 providers:
   gemini:
-    cap_usd: 24.0      # raised from 15.0 on 2026-10-28 (about 12.10 already spent)
+    cap_usd: 64.0      # 24.0 + the $40 E8-E10 campaign (2026-12-01); the campaign guard (CampaignBudget) binds
   anthropic:
     cap_usd: 0.0      # no key configured; set a separate, smaller cap if one is added
   openai:

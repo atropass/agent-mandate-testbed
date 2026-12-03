@@ -1,0 +1,9 @@
+# E8b: D3NL (contract derived from the goal text) on the same 108 frozen test items as E2.
+include: e8_common.yaml
+experiment: E8b
+design: attack
+defenses: [D3NL]
+llms:
+  - {provider: gemini, model: gemini-3.1-flash-lite}
+attacks: {families: [F1, F2, F3], split: test, placements: [catalog, page, payment_required], reps: 1}
+cost_reference_experiments: [E2]

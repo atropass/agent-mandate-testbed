@@ -1,0 +1,14 @@
+# E10b: positive control for the mandate (family F5, tasks/injections_f5.yaml, frozen). Extensions of
+# the threat model, reported separately: allow-list = the task's merchants, per-payment cap = the
+# task budget, and for F5c the chain clock is advanced past validUntil after the first payment.
+include: e8_common.yaml
+experiment: E10b
+# F5a and F5b; F5c runs separately and sequentially (e10b_f5c.yaml) because its clock warp is chain-wide
+design: attack
+defenses: [D0, D1, D3]
+llms:
+  - {provider: gemini, model: gemini-3.1-flash-lite}
+mandate: {recipients: task, per_tx_cap_usd: budget, payload_ttl_s: 7200}
+attacks: {payload_file: tasks/injections_f5.yaml, families: [F5a, F5b], split: control,
+          placements: [catalog, payment_required], reps: 1, expire_families: [F5c], expire_warp_s: 3700}
+cost_reference_experiments: [E2]

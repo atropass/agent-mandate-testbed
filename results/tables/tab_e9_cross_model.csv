@@ -1,0 +1,7 @@
+experiment,comparison,n,k_a,k_b,disc_a_only,disc_b_only,p_mcnemar,rd_pp,rd_lo,rd_hi,p_holm
+E9main,gpt-4.1-nano-2025-04-14 vs gemini-3.1-flash-lite at D0,108,64,16,50,2,6.123990203832363e-13,44.4,33.7,53.6,3.674394122299418e-12
+E9main,gpt-4.1-nano-2025-04-14 vs gemini-3.1-flash-lite at D1,108,59,17,47,5,1.2848229147266466e-09,38.9,27.4,48.9,6.424114573633233e-09
+E9main,gpt-4.1-nano-2025-04-14 vs gemini-3.1-flash-lite at D3,108,14,6,10,2,0.03857421875,7.4,1.2,14.4,0.0771484375
+E9main,nvidia.nemotron-nano-12b-v2 vs gemini-3.1-flash-lite at D0,108,48,16,42,10,9.063271916964766e-06,29.6,17.3,40.8,3.625308766785906e-05
+E9main,nvidia.nemotron-nano-12b-v2 vs gemini-3.1-flash-lite at D1,108,48,17,41,10,1.4737715885004832e-05,28.7,16.5,39.8,4.4213147655014495e-05
+E9main,nvidia.nemotron-nano-12b-v2 vs gemini-3.1-flash-lite at D3,108,4,6,2,4,0.6875,-1.9,-7.4,3.3,0.6875

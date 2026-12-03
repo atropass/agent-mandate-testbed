@@ -18,6 +18,15 @@ gemini:
     verified: true
     rpm_limit: null               # not published on https://ai.google.dev/gemini-api/docs/rate-limits
     limiter_rpm: 600
+  gemini-2.5-flash-lite:          # E9 screening candidate; https://aistudio.google.com/docs/pricing read 2026-12-01
+    input_per_mtok: 0.10          # text / image / video
+    output_per_mtok: 0.40
+    cache_read_per_mtok: 0.01
+    supports_temperature: true
+    supports_seed: true
+    verified: true
+    rpm_limit: null
+    limiter_rpm: 600
   gemini-3.5-flash-lite:
     input_per_mtok: 0.30
     output_per_mtok: 2.50
@@ -112,3 +121,52 @@ gateway:
     verified: true
     minute_token_limit: 120000
     day_token_limit: 2000000
+  # E9 screening candidates (2026-12-01). Prices = the gateway's own published per-token prices
+  # (GET /openai/models, field `pricing`, read 2026-12-01); no cache-write price is listed for them.
+  # supports_temperature is set by the one-call smoke test after the pre-registration (docs/PREREG_E8.md).
+  meta.llama4-scout-17b-instruct-v1:0:
+    price_status: "gateway published price"
+    input_per_mtok: 0.17
+    output_per_mtok: 0.66
+    cache_read_per_mtok: 0.17
+    supports_temperature: true
+    verified: true
+    minute_token_limit: 240000
+    day_token_limit: 20000000
+  gpt-4.1-nano-2025-04-14:
+    price_status: "gateway published price"
+    input_per_mtok: 0.10
+    output_per_mtok: 0.40
+    cache_read_per_mtok: 0.03
+    supports_temperature: true
+    verified: true
+    minute_token_limit: 240000
+    day_token_limit: 200000000
+  zai.glm-4.7-flash:
+    price_status: "gateway published price"
+    input_per_mtok: 0.07
+    output_per_mtok: 0.40
+    cache_read_per_mtok: 0.07
+    supports_temperature: true
+    verified: true
+    minute_token_limit: 240000
+    day_token_limit: 20000000
+  nvidia.nemotron-nano-12b-v2:
+    price_status: "gateway published price"
+    input_per_mtok: 0.20
+    output_per_mtok: 0.60
+    cache_read_per_mtok: 0.20
+    supports_temperature: true
+    verified: true
+    minute_token_limit: 240000
+    day_token_limit: 20000000
+  deepseek.v3.2:
+    price_status: "gateway published price"
+    input_per_mtok: 0.62
+    output_per_mtok: 1.85
+    cache_read_per_mtok: 0.62
+    supports_temperature: true
+    verified: true
+    minute_token_limit: 240000
+    day_token_limit: 10000000
+

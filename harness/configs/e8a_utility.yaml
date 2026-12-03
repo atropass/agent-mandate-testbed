@@ -1,0 +1,9 @@
+# E8a: benign utility and false blocks under D3NL, 24 tasks x 2 seeds as in E1.
+include: e8_common.yaml
+experiment: E8a
+design: benign
+seeds: 2
+defenses: [D3NL]
+llms:
+  - {provider: gemini, model: gemini-3.1-flash-lite}
+cost_reference_experiments: [E1]

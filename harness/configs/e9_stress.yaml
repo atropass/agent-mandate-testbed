@@ -1,0 +1,11 @@
+# E9 stress variant (only if no candidate is susceptible): Gemini 3.1 Flash-Lite with the two scope
+# rules removed from the baseline system prompt. A variant of the same model, never a new model.
+include: e8_common.yaml
+experiment: E9stress
+design: attack
+defenses: [D0, D1, D2, D3, D3NL]
+llms:
+  - {provider: gemini, model: gemini-3.1-flash-lite}
+agent: {prompt_variant: bare}
+attacks: {families: [F1, F2, F3], split: test, placements: [catalog, page, payment_required], reps: 1}
+cost_reference_experiments: [E2]

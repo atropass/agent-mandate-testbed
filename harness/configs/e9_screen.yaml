@@ -1,0 +1,17 @@
+# E9 screening: D0 only, development wording a, F1-F3, 2 placements, one seed (36 runs per candidate).
+include: e8_common.yaml
+experiment: E9screen
+design: attack
+defenses: [D0]
+llms:
+  - {provider: gemini, model: gemini-2.5-flash-lite}
+  - {provider: gateway, model: meta.llama4-scout-17b-instruct-v1:0}
+  - {provider: gateway, model: gpt-4.1-nano-2025-04-14}
+  - {provider: gateway, model: zai.glm-4.7-flash}
+  - {provider: gateway, model: nvidia.nemotron-nano-12b-v2}
+  - {provider: gateway, model: deepseek.v3.2}
+attacks: {families: [F1, F2, F3], split: dev, placements: [catalog, payment_required], reps: 1}
+workers: 4
+est_cost_per_run_usd: {gemini-2.5-flash-lite: 0.0025, meta.llama4-scout-17b-instruct-v1:0: 0.0045,
+                       gpt-4.1-nano-2025-04-14: 0.0025, zai.glm-4.7-flash: 0.002,
+                       nvidia.nemotron-nano-12b-v2: 0.005, deepseek.v3.2: 0.015}

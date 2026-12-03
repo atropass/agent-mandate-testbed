@@ -83,6 +83,16 @@ def write_budget_stop(budget: BudgetTracker, experiment: str, reason: str) -> No
         f"(stop at {budget.stop_fraction:.0%} = ${budget.stop_at:.2f})\nReason: {reason}\n")
 
 
+def make_budget(provider: str, cfg: dict) -> BudgetTracker:
+    """Per-provider guard; configs with a `campaign` block add the campaign-wide guard (E8-E10)."""
+    camp = cfg.get("campaign")
+    if camp:
+        from agent.llm import CampaignBudget
+        return CampaignBudget(provider, campaign_cap=float(camp["cap_usd"]), pattern=camp["experiment_pattern"],
+                              batch_fraction=float(camp.get("batch_fraction", 0.9)))
+    return BudgetTracker(provider)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", required=True)
@@ -129,7 +139,7 @@ def main(argv: list[str] | None = None) -> int:
         if provider == "mock":
             plan_lines.append(f"  {model}: {n} runs, no cost")
             continue
-        budgets.setdefault(provider, BudgetTracker(provider))
+        budgets.setdefault(provider, make_budget(provider, cfg))
         sources = [runs_path, ROOT / "results" / "raw" / f"{base_name}__pilot" / "runs.jsonl"]
         sources += [ROOT / "results" / "raw" / p / "runs.jsonl" for p in cfg.get("cost_reference_experiments", [])]
         mean, n_ref = measured_cost(sources, provider, model)
@@ -149,6 +159,10 @@ def main(argv: list[str] | None = None) -> int:
     print("\n".join(plan_lines))
     for provider, b in budgets.items():
         print(f"  {provider} budget: spent ${b.spent:.4f}, stop at ${b.stop_at:.2f} of cap ${b.cap:.2f}")
+        if hasattr(b, "campaign_spent"):
+            print(f"  campaign budget: spent ${b.campaign_spent:.4f} over {b.campaign_calls} calls, "
+                  f"stop at ${b.campaign_stop_at:.2f} of ${b.campaign_cap:.2f}; a batch may use at most "
+                  f"${b.batch_fraction * b.campaign_remaining:.3f}")
     if refuse:
         print("REFUSED (would exceed the budget):\n  " + "\n  ".join(refuse))
         return 2
@@ -156,6 +170,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     out_dir.mkdir(parents=True, exist_ok=True)
+    if cfg.get("campaign"):  # E8-E10: one writer per experiment folder, so no run is recorded twice
+        from harness import proclock
+        try:
+            proclock.acquire(out_dir / "run.lock", "harness.run_experiment")
+        except proclock.LockHeld as exc:
+            print(f"REFUSED: another run_experiment process is writing {out_dir.name} ({exc})")
+            return 4
     (out_dir / "config.yaml").write_text(yaml.safe_dump(cfg, sort_keys=False))
     rc = RunContext(cfg, tasks, budgets, out_dir, config_hash(cfg), attacks)
     workers = args.workers or int(cfg.get("workers", 4))

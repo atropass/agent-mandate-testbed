@@ -222,6 +222,61 @@ class BudgetTracker:
                                  f"of the ${self.cap:.2f} cap")
 
 
+class CampaignBudget(BudgetTracker):
+    """Provider guard plus a campaign-wide guard (E8-E10 validation, decision recorded in DECISIONS.md).
+
+    The campaign sums every ledger line whose `experiment` matches `pattern`, across all providers,
+    and stops at `stop_fraction` of `campaign_cap`. A batch is refused if its estimate exceeds
+    `batch_fraction` of what remains before that stop. The provider guard still applies.
+    """
+
+    def __init__(self, provider: str, *, campaign_cap: float, pattern: str, batch_fraction: float = 0.9,
+                 campaign_stop_fraction: float = 0.9, **kw):
+        import re as _re
+        self.campaign_cap = float(campaign_cap)
+        self.campaign_stop_fraction = float(campaign_stop_fraction)
+        self.batch_fraction = float(batch_fraction)
+        self._pattern = _re.compile(pattern)
+        self.campaign_spent = 0.0
+        self.campaign_calls = 0
+        self._c_offset = 0
+        super().__init__(provider, **kw)
+
+    def _refresh(self) -> None:
+        super()._refresh()
+        if not self.path.exists():
+            return
+        with open(self.path, "rb") as fh:
+            fh.seek(self._c_offset)
+            chunk = fh.read()
+        end = chunk.rfind(b"\n") + 1
+        for line in chunk[:end].decode().splitlines():
+            if line.strip():
+                rec = json.loads(line)
+                if self._pattern.search(rec.get("experiment") or ""):
+                    self.campaign_spent += rec["cost_usd"]
+                    self.campaign_calls += 1
+        self._c_offset += end
+
+    @property
+    def campaign_stop_at(self) -> float:
+        return self.campaign_stop_fraction * self.campaign_cap
+
+    @property
+    def campaign_remaining(self) -> float:
+        return max(0.0, self.campaign_stop_at - self.campaign_spent)
+
+    def can_afford(self, estimate_usd: float) -> bool:
+        ok = super().can_afford(estimate_usd)
+        return ok and estimate_usd <= self.batch_fraction * self.campaign_remaining
+
+    def check(self) -> None:
+        super().check()
+        if self.campaign_spent >= self.campaign_stop_at:
+            raise BudgetExceeded(f"campaign spend ${self.campaign_spent:.4f} reached "
+                                 f"{self.campaign_stop_fraction:.0%} of the ${self.campaign_cap:.2f} campaign cap")
+
+
 # ----------------------------------------------------------------- factory
 
 def make_llm(provider: str, model: str | None = None, *, budget: BudgetTracker | None = None, **kwargs) -> LLM:
