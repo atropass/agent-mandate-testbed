@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use this software or its results, please cite it as below."
+title: "Mandates Bound Money, Not Intent"
+type: software
+authors:
+  - family-names: Berekeyev
+    given-names: Aibar
+repository-code: "https://github.com/atropass/agent-mandate-testbed"
+license: MIT
+date-released: "2026-12-04"
+keywords:
+  - AI agents
+  - prompt injection
+  - agentic payments
+  - spending mandates
+  - ERC-4337
+  - x402

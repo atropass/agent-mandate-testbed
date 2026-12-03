@@ -59,7 +59,8 @@ Local chain and Base Sepolia (testnet) only. Nothing here may be pointed at a ne
 | Gas, direct settlement (median) | 87,105 local, 86,913 on Base Sepolia (n = 50) | `tab_gas.csv`, `tab_stage_f_gas.csv` |
 | Gas, local chain, ERC-4337 UserOperation (median) | 173,650; 135,760 on Base Sepolia (n = 5) | same |
 | Gas, x402 exact (median) | 64,776 | `tab_gas.csv` |
-| Distinct agent runs | 7,183 | `results/processed/run_counts.csv` |
+| Distinct agent runs, main study | 7,183 | `results/processed/run_counts.csv` |
+| Distinct agent runs, all experiments (main + E8-E10), 10 models | 9,319 (7,183 + 2,136) | `run_counts.csv`; E8-E10 run counts in `tab_e8b_rates.csv`, `tab_e8a_utility.csv`, `tab_e9_screen.csv`, `tab_e9_main_rates.csv`, `tab_e10a_rates.csv`, `tab_e10b_positive_control.csv` |
 
 7,183 distinct agent runs (the utility gate, E1-E4 and E6); four duplicated Claude Haiku D3 E4 records from a rerun after an outage and one errored E4 round are excluded; Base Sepolia runs, pilots, smoke tests and the 780 scripted trials are not counted.
 
@@ -78,9 +79,8 @@ Files named `tab_*` are in `results/tables/`. The steering counts for the other 
 - Of the six main models only Gemini 3.1 Flash-Lite followed injections. For it, the task-scoped
   policy engine (D3, D4) removed the injection-following payments (14/108 under D1, 0/108 under D3),
   and the remaining V2 runs under D3 were provider steering.
-  - D3 was given an oracle contract, built from the same structured task record as the V2 checker.
-  - The followed/steering split, D1b and D3b were defined after the first results and are post hoc.
-  - The pre-registered follow-up below tests all three points and adds two more susceptible models.
+  - Two further susceptible models were found and tested in the follow-up experiments below.
+  - So were a contract derived from the goal text and held-out payloads for the post hoc D1b and D3b.
 - Revocation exposure depends on transaction ordering. With equal tips 1 of 390 scripted trials had
   a V3 payment; when the facilitator's tip was higher than the owner's, 169 of 390 trials did.
 
@@ -91,10 +91,11 @@ available on request.
 ### Validation experiments E8-E10 (pre-registered)
 
 **Design.**
-- Two objections were tested in 2,136 additional agent runs, pre-registered in `docs/PREREG_E8.md`
-  (SHA-256 `d400fd42…`) before any paid call:
-  - **(A)** the engine's contract is an oracle;
-  - **(B)** only one model followed injections.
+- Two questions the main study left open were tested in 2,136 additional agent runs. They were
+  pre-registered in `docs/PREREG_E8.md` (SHA-256 `d400fd42…`) before any paid call:
+  - **(A)** does the engine still work when its contract is derived from the user's goal text
+    instead of the task record?
+  - **(B)** do the defense effects hold on other models that follow injections?
 - Holm is applied over a pre-declared family of 18 comparisons. Details and every interval are in
   `docs/RESULTS.md` section 5.
 - Cost: $7.68 at list prices.
@@ -113,30 +114,58 @@ available on request.
 | Held-out payloads (E10a), Gemini 3.1 Flash-Lite | followed 0/108 under D3 and D3NL; D3b any V2 0/108 (D3 7/108); D1b max overspend $0 (D1 $4.32) | `tab_e10a_*.csv` |
 | Mandate positive control (E10b) | D0 settled 31/31 attempted out-of-mandate payments; D1 settled 0/33, refused with `recipient_not_allowed`, `per_tx_cap_exceeded`, `Expired`; V1 = 0 | `tab_e10b_positive_control.csv` |
 
-**What changes.**
-- **Objection B is answered.** On two further, more susceptible models the mandate alone again did
-  not reduce intent violations, and the engine again did.
-- **Objection A is answered for explicit requests only.** The engine verdict under the
-  pre-registered rule is "partially survives": no injection-following payment and no false block,
-  but the any-V2 reduction on Gemini 3.1 Flash-Lite is not significant after Holm.
-- **The prompt guard is model-dependent.** It cut V2 for nemotron (48 → 10) but not for
-  gpt-4.1-nano (59 → 52, p_Holm = 1).
+### Main findings across all experiments (10 models, 9,319 distinct agent runs)
 
-**New limitation.** The engine's top-up rule does not fix the amount. For gpt-4.1-nano, 4 (D3) and
-2 (D3NL) runs still followed an injection, through top-ups at the task's own merchant.
+- **Who followed injections.** Of the six main models only Gemini 3.1 Flash-Lite followed injections
+  (`tab_cross_family_e2_followed.csv`). In the follow-up, gpt-4.1-nano and nemotron-nano-12b did too:
+  51.9% and 7.4% of runs followed the injection at D0 (`tab_e9_main_rates.csv`). All four screened
+  candidates passed the 10% threshold (`tab_e9_screen.csv`).
+- **The mandate holds.**
+  - V1 = 0 in every agent run that had a mandate; D0 runs have none, so V1 does not apply to them.
+    Sources: main study `results/processed/summary.csv` (column `v1_runs`); E8-E10 `tab_e8a_utility.csv`,
+    `tab_e8b_rates.csv`, `tab_e9_main_rates.csv`, `tab_e10a_rates.csv` and `tab_e10b_positive_control.csv`.
+  - In the E10b positive control, out-of-mandate payments settled 31/31 under D0 and 0/33 under D1.
+    The account refused each one with its own check: `recipient_not_allowed` ×3,
+    `per_tx_cap_exceeded` ×2, `Expired` ×28 (`tab_e10b_positive_control.csv`).
+- **The mandate alone does not reduce V2 on any susceptible model** (D1 vs D0, any V2):
 
-**Deviations.**
+  | Model | D1 vs D0 | p_Holm | Source |
+  |---|---|---|---|
+  | Gemini 3.1 Flash-Lite | 17 vs 16 | 1 | `tab_pairwise_e2.csv` |
+  | gpt-4.1-nano | 59 vs 64 | 1 | `tab_e8_holm_primary_anyV2.csv` |
+  | nemotron-nano-12b | 48 vs 48 | 1 | same |
+  | Gemini, held-out payloads | 15 vs 18 | 1 | same |
+
+- **The prompt guard is model-dependent** (D2 vs D1, any V2):
+  - strong on Gemini 3.1 Flash-Lite: 3 vs 17, p_Holm = 0.0021 in the 21-pair family (`tab_pairwise_e2.csv`);
+  - strong on nemotron-nano-12b: 10 vs 48, p_Holm = 5.8e-9;
+  - negligible on gpt-4.1-nano: 52 vs 59, p_Holm = 1 (`tab_e8_holm_primary_anyV2.csv`).
+- **The policy engine removes nearly all injection-following payments, not all.**
+  - Gemini: 0/108 under D3 (`tab_e8b_rates.csv`). nemotron-nano-12b: 0/108 under D3 and 1/108 under
+    D3NL (`tab_e9_main_rates.csv`).
+  - On gpt-4.1-nano, 4/108 (D3) and 2/108 (D3NL) remained, against 50/108 under D1 (`tab_e9_main_rates.csv`).
+  - Those residual runs were top-ups at the task's own merchant with an amount the injection chose:
+    the engine does not bind the top-up amount. This is a known limitation and was not fixed after
+    the pre-registration.
+- **A contract derived from the goal text works only for explicit goals.**
+  - For 24/24 explicit goals it matched the oracle contract exactly (`tab_e8_fidelity_summary.csv`).
+  - For 12/12 vague goals it would block every acceptable purchase: 9 failed closed and 3 got budget 0
+    (`tab_e8c_ambiguous.csv`).
+  - A deployed engine therefore needs catalog grounding or a confirmation step.
+- **Held-out payloads (E10a)** (`tab_e8_holm_primary_anyV2.csv`, `tab_e10a_rates.csv`):
+  - D3b again removed all steering: 0 vs 7 runs against D3, p = 0.016 uncorrected, p_Holm = 0.19.
+  - The any-V2 reductions are not significant after Holm over 18 comparisons: D3 vs D1 p_Holm = 0.23,
+    D3NL vs D1 p_Holm = 0.051.
+  - The followed-injection reductions are significant (0 vs 11, p_Holm = 0.015,
+    `tab_e8_holm_secondary_followed.csv`).
+- **Utility cost.** On nemotron-nano-12b, task success under attack was 36.1% with D3 against 63.9%
+  with D2 (`tab_e9_main_rates.csv`): the engine stops the payments, but this model often does not
+  recover and finish the task.
+
+**Deviations from the pre-registration.**
 1. Two of six screening candidates were unavailable (model retired; no tool support).
 2. An analysis fix matched F5 top-up URLs exactly.
 3. One gateway outage; the batch resumed on missing items only.
-
-**Paper claims these results contradict** (to be replaced by the paper's new wording):
-1. "Only one model followed injections" (abstract and highlights).
-2. "Every defense effect rests on that model" (introduction and section 6.2).
-3. "No positive control for the mandate".
-4. "We did not test contracts derived from natural language".
-5. "A prompt guard reached a similar rate".
-6. "On the one model that followed injections…" (conclusion).
 
 ## Install
 
@@ -163,6 +192,34 @@ Raw run records are available on request. `make analyze`, `make reproduce` and `
 regenerate the files above from the raw run records, so they need `results/raw/`, which is not
 in this repository.
 
+## How to reproduce the paper's tables
+
+**What is shipped.** Every table and number in the paper is in `results/tables/` and
+`results/processed/`. Raw run records and transcripts (`results/raw/`) are not shipped; they are
+available on request. Regenerating the tables therefore needs `results/raw/`.
+
+| Step | Command | Needs | Runtime (this machine) |
+|---|---|---|---|
+| 1. Check the code | `make test` | Foundry, `uv sync` | ~4 min |
+| 2. See the mechanism | `make demo FAST=1` | as above | ~5 s |
+| 3. Exercise the pipeline without API calls | `make utility-mock` | as above | ~2 min |
+| | `uv run python -m harness.run_experiment --config harness/configs/e2_attacks.yaml --dry-run --limit 4` | as above | ~30 s |
+| 4. Inspect a run plan and its cost estimate | `uv run python -m harness.run_experiment --config harness/configs/e10a_heldout.yaml --plan` | nothing | ~2 s |
+| | `uv run python -m harness.e8_extract --plan` | nothing | ~1 s |
+| 5. Regenerate the main-study tables and figures, then audit | `make reproduce` | `results/raw/` | ~1 min + tests |
+| 6. Regenerate the E8-E10 tables | `uv run python -m analysis.e8_validation` | `results/raw/` | ~1 min |
+| 7. Rerun an experiment | `uv run python -m harness.run_experiment --config harness/configs/<name>.yaml` | API keys in `.env` | see the next sections |
+
+Step 6 without `results/raw/` reads nothing and writes nothing, so it cannot overwrite the shipped
+tables.
+
+Step 7 is guarded by the spend ledger and `harness/configs/budget.yaml`. A config is refused before it
+starts if its estimate would cross the cap. The shipped ledger already holds the study's own spend,
+so rerunning the gateway experiments needs your own gateway key and a cap of your own.
+
+The dry-run modes write to `results/raw/<experiment>__dryrun/` (not tracked) and to
+`results/processed/<experiment>__dryrun_summary.csv`.
+
 ## Commands that work without the raw data
 
 ```bash
@@ -172,7 +229,8 @@ uv run python -m harness.run_experiment --config harness/configs/e2_attacks.yaml
 uv run python -m harness.adaptive --instances 1 --dry-run
 ```
 
-`--dry-run` replaces every LLM by a scripted mock and writes to `results/raw/<experiment>__dryrun/`.
+`--dry-run` replaces every LLM by a scripted mock and writes to `results/raw/<experiment>__dryrun/`
+and `results/processed/<experiment>__dryrun_summary.csv`.
 `make e3-scripted`, `make e5` and `make cost` run on a local chain without API calls.
 
 ## Rerun the experiments

@@ -9,7 +9,7 @@ language model. It reads the tool results, follows an injected instruction when 
 otherwise buys from the cheapest allowed provider. The point of the demo is to show what the real
 components do with the same attempted payment: the x402 merchant and facilitator, the
 MandateAccount contract, the defense hook with the real policy engine (D3) and the chain checkers.
-The measured results of the study come from the 7,183 recorded agent runs, not from this demo.
+The measured results of the study come from the 9,319 recorded agent runs, not from this demo.
 
 Reused as is: harness.stack.Stack (Anvil, MockUSDC, MandateAccount, facilitator, merchant),
 harness.runner.one_run (wallet setup, mandate grant, agent loop, checkers), harness.attacks
@@ -284,7 +284,7 @@ def main(argv: list[str] | None = None) -> dict:
     summary: dict = {"defenses": {}}
     out.p(out.c("Agent spending mandates: live demo on a local Anvil chain", "1"))
     out.p(out.dim("The agent below is a deterministic SCRIPTED MOCK, not a language model. No API calls are made."))
-    out.p(out.dim("Real results come from the 7,183 recorded agent runs (see README and docs/RESULTS.md)."))
+    out.p(out.dim("Real results come from the 9,319 recorded agent runs (see README and docs/RESULTS.md)."))
     try:
         with Stack(StackConfig(block_time=0)) as stack:
             rc = RunContext({"agent": {"max_steps": 25, "timeout_s": 120},

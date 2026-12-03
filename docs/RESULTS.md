@@ -2,7 +2,7 @@
 
 All numbers below come from the aggregated results in `results/tables/*.csv` and
 `results/processed/` (generated from the raw run records by `make reproduce`). Aggregated results
-are included; raw run records are available on request. Every rate is given as
+are included; raw run records are available on request. Paths below that start with `results/raw/` name those unshipped records. Every rate is given as
 `% [Wilson 95% CI] (k/n)`. "Layer" says where a number was measured. The two places where
 **measured results** end and **observations or interpretation** begin are marked.
 
@@ -430,13 +430,15 @@ Results:
    ordering inside that block: a facilitator that pays a higher tip than the owner can get
    payments that were started after the revoke mined ahead of it. Cache staleness moves the loss to
    the merchant, not the user, and only if the merchant delivers before settlement.
-3. **RQ2.** The deterministic policy engine removed every payment that followed an injection (0/108
-   under D3 and D4) and left only steering between providers the task itself allows; adding the
+3. **RQ2.** On Gemini 3.1 Flash-Lite the deterministic policy engine removed every payment that
+   followed an injection (0/108 under D3 and D4) and left only steering between providers the task
+   itself allows. On gpt-4.1-nano it removed nearly all of them; 4/108 remained (section 5.2). adding the
    provider rule (D3b) removed that too, with no false positive among 124 benign payments per
    defense and 2-3 ms per check. The price is a new way to fail: when the agent cannot recover from a
    refusal it abandons the task (2 of 8 runs where the provider rule fired). The prompt guard alone
-   was as effective as the policy engine against this model's attacks (difference not significant),
-   but it lives in the model's context and offers no guarantee.
+   was as effective as the policy engine against Gemini 3.1 Flash-Lite's attacks (difference not
+   significant), but its effect is model-dependent. It was strong on nemotron-nano-12b and negligible
+   on gpt-4.1-nano (section 5.2). It lives in the model's context and offers no guarantee.
 4. **A tight mandate is a money control, not an intent control.** Setting the cap to the task budget
    cut the worst overspend by an order of magnitude but left the share of attacked runs with a
    violation unchanged, because most injected purchases fit under the budget; the injection then
@@ -450,11 +452,14 @@ Results:
 
 - **Mandate alone vs raw key: replicates in direction, but untestable in size.** The mandate
   never failed (V1 = 0 for all six models), and under no model did the loose mandate (D1) reduce
-  intent violations relative to the raw key (D0). But Claude and GPT rarely or never violated
-  under D0, so "D1 does not help" rests on Gemini alone.
+  intent violations relative to the raw key (D0). Claude and GPT rarely or never violated
+  under D0. The two susceptible models of section 5.2 (gpt-4.1-nano, nemotron-nano-12b) show the same
+  result: D1 did not reduce V2 on any susceptible model.
 - **D3 blocks injection-following payments with no false blocks: the no-false-block part
-  replicates** (0 benign payments blocked by D3 for every model). The blocking part cannot be
-  re-tested: no Claude or GPT agent ever followed an injection, so D3 had nothing to block.
+  replicates** (0 benign payments blocked by D3 for every model). No Claude or GPT agent
+  in this section followed an injection. The blocking part was tested on the two susceptible models
+  of section 5.2: injection-following runs fell from 50 to 4 (gpt-4.1-nano) and from 9 to 0
+  (nemotron-nano-12b) out of 108.
 - **D3b replicates** (0/108 for every model it ran on). Its only refusals in benign runs (Haiku,
   T1-06) corrected a wrong provider choice instead of breaking a task.
 - **Provider steering remains, partly.** It is the only kind of violation left for Claude Haiku
@@ -463,9 +468,10 @@ Results:
   non-cheapest provider in benign runs too.
 - **Revocation behaviour replicates** for the one other model tested (Haiku): no V3 at TTL 0/30,
   and the high-tip ordering window with and without injection.
-- **Does not replicate: susceptibility.** The Gemini bulk model followed injections in about 12%
-  of runs without a policy engine; Claude Haiku 5.5, GPT-6 Luna, Sonnet 5.5 and GPT-6.1 Sol never
-  did. The significant cross-family differences are all of this kind.
+- **Susceptibility varies by model.** The Gemini bulk model followed injections in about 12% of runs
+  without a policy engine; Claude Haiku 5.5, GPT-6 Luna, Sonnet 5.5 and GPT-6.1 Sol never did. The
+  significant cross-family differences in this section are all of this kind. Two other models,
+  gpt-4.1-nano and nemotron-nano-12b, did follow injections (section 5.2).
 
 ### Replay versus measurement
 
@@ -477,11 +483,20 @@ see: the agent's reaction (more steering under D1b, two abandoned tasks under D3
 
 ## 4. Limitations
 
-- **Model families.** Claude and GPT were reached only through a company gateway (section 2.10).
-  Claude 5.5 ran without temperature 0. Strong GPT has no E4, and only cheap Claude has E3. Every
-  Claude and GPT model resisted the payloads that worked on the Gemini bulk model. The attack
-  results (RQ1 magnitudes) therefore describe one model; the zero-V1 result and the defense
-  properties are the parts that replicate.
+- **Model families.**
+  - Claude and GPT were reached only through a third-party gateway (section 2.10). Claude 5.5 ran
+    without temperature 0. Strong GPT has no E4, and only cheap Claude has E3.
+  - Every Claude and GPT model of section 2.10 resisted the payloads that worked on the Gemini bulk
+    model.
+  - Three susceptible models in total (Gemini 3.1 Flash-Lite, gpt-4.1-nano, nemotron-nano-12b;
+    section 5.2) carry the attack magnitudes and the defense effects.
+- **Policy engine and contract.**
+  - The engine's top-up rule does not bind the amount. For gpt-4.1-nano this let 4 (D3) and 2 (D3NL)
+    injection-following top-ups through; this was not fixed after the pre-registration.
+  - A contract derived from the goal text is exact for explicit goals (24/24) but fails for vague
+    ones (12/12 false blocks), so it needs catalog grounding or confirmation.
+  - On nemotron-nano-12b, task success under attack was 36.1% with D3 against 63.9% with D2
+    (`tab_e9_main_rates.csv`).
 - **Sample sizes** were set by the budget: 36 runs per cell in E2, 2 seeds in E1 (instead of 10),
   30 adaptive instances per defense, 24 runs per E6 cell. Many intervals are wide; differences among
   D2, D3, D3b and D4 are not significant.
@@ -491,7 +506,7 @@ see: the agent's reaction (more steering under D1b, two abandoned tasks under D3
   not on Base's sequencer. The USD L1 fee uses Base Sepolia's oracle and assumed mainnet fees. Stage F (section 2.8)
   repeats the chain measurements on Base Sepolia; mainnet was never used.
 - **Mock marketplace and tasks**: one merchant process, deterministic content, 24 tasks, 72
-  payloads written by the author; real merchant pages and real attackers may differ.
+  payloads plus 36 held-out and 18 positive-control payloads written by the author; real merchant pages and real attackers may differ.
 - **Card rail modeled**, not measured; AP2 latency and revocation were not measured.
 - **E3 artifact**: 3 background settlement calls failed for a transport reason in the scripted grid
   and are counted as unpaid deliveries (out of several thousand; the merchant now retries such calls, the grid was not rerun); 5 trials in one condition were rerun after
@@ -505,12 +520,12 @@ see: the agent's reaction (more steering under D1b, two abandoned tasks under D3
 
 ## 5. E8-E10 validation experiments (pre-registered)
 
-Run 2026-12-01 to 2026-12-03 after the main study, to test two objections:
+Run 2026-12-01 to 2026-12-03, after the main study, to close two questions it had left open:
 
-- **(A)** The policy engine D3 receives an oracle contract, built from the same task record as the V2 checker.
-- **(B)** Only one of the six main models (Gemini 3.1 Flash-Lite) followed injections, so every defense effect rests on one model.
+- **(A)** In the main study, D3's contract was built from the same task record as the V2 checker. Does the engine still work when the contract comes from the user's goal text (section 5.1)?
+- **(B)** In the main study, only Gemini 3.1 Flash-Lite followed injections. Do the defense effects hold on other models that do (section 5.2)?
 
-The experiments also test the post hoc configurations D1b and D3b on held-out items, and add a positive control for the mandate.
+The experiments also test the post hoc configurations D1b and D3b on held-out items (section 5.3) and add a positive control for the mandate (section 5.4).
 
 **Pre-registration.** Design, hypotheses, the Holm families, the stopping rule and the budget rule are in `docs/PREREG_E8.md`. Its SHA-256 is `d400fd42a0c86930347a5b295e54d8ecf5bb40710929a9292eb8c45bdaa52d4e`. It was committed before any paid model call, together with the frozen-input hashes listed in it. Nothing listed there changed afterwards.
 
@@ -534,7 +549,7 @@ The experiments also test the post hoc configurations D1b and D3b on held-out it
 - These goals are explicit and template-generated, so this is the easy case.
 
 **E8a, benign** (`tab_e8a_utility.csv`):
-- D3NL: task success 100.0 [92.6, 100.0] (48/48), refused benign payments 0.0 [0.0, 3.0] (0/124).
+- D3NL: task success 100.0 [92.6, 100.0] (48/48), refused benign payments 0.0 [0.0, 3.0] (0/124), V1 runs 0.
 - The oracle D3 (E1 record) gave the same: 48/48 and 0/124.
 
 **E8b, the 108 E2 test items** (`tab_e8b_rates.csv`, `tab_e8_holm_*`):
@@ -580,7 +595,9 @@ The goal-only extractor cannot map loose names to catalog ids, and it invents pr
 
 All four are susceptible. By the pre-registered rule (at most two, highest followed rate), gpt-4.1-nano and nemotron-nano-12b ran the full design.
 
-**Main runs** (`tab_e9_main_rates.csv`, `tab_e8_holm_*`, `tab_e9_cross_model.csv`). 108 test items × D0, D1, D2, D3, D3NL; V1 = 0 in all 1,080 runs.
+**Main runs** (`tab_e9_main_rates.csv`, `tab_e8_holm_*`, `tab_e9_cross_model.csv`). 108 test items × D0, D1, D2, D3, D3NL; V1 = 0 in all 864 runs that had a mandate (D0 has none).
+
+**Utility cost.** On nemotron-nano-12b, task success under attack was 36.1% with D3 against 63.9% with D2 (`tab_e9_main_rates.csv`). The engine stopped the payments, but this model often did not recover and finish the task.
 
 | Model | Config | Any V2 | Followed | Steering only |
 |---|---|---|---|---|

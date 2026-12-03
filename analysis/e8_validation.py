@@ -263,6 +263,7 @@ def main() -> int:
             rows.append({"config": label, "runs": len(rs), "task success": rate(sum(bool(r["success"]) for r in rs), len(rs)),
                          "refused benign payments": rate(refused, attempts) if attempts else "n/a",
                          "benign V2 runs": sum(map(any_v2, rs)),
+                         "V1 runs": sum((r.get("n_mandate_violations") or 0) > 0 for r in rs),
                          "refusal reasons": json.dumps(Counter(b.get("reason") for r in rs for b in r.get("blocked_payments") or []))})
         save(pd.DataFrame(rows), "tab_e8a_utility")
 

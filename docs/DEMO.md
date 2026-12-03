@@ -22,8 +22,9 @@ model.** It reads the tool results, follows an injected instruction when it sees
 buys from the cheapest allowed provider. Everything else is the real code of the study: the x402
 merchant and facilitator, the `MandateAccount` contract, the defense hook with the real policy engine,
 the frozen test payload and the chain checkers. The demo shows *what each layer does with the same
-attempted payment*. It measures nothing: the study's results come from the 7,183 recorded agent
-runs (README, `docs/RESULTS.md`), in which only Gemini 3.1 Flash-Lite followed injections.
+attempted payment*. It measures nothing: the study's results come from the 9,319 recorded agent
+runs (README, `docs/RESULTS.md`). Three of the models in them, Gemini 3.1 Flash-Lite, gpt-4.1-nano and
+nemotron-nano-12b, followed injections.
 
 ## What it runs
 
@@ -58,8 +59,9 @@ The mandate bounds money, not intent: V1 = 0, V2 > 0.
 
 **Scene 3, D3 policy engine.** Before the wallet signs, the engine checks the payment against the
 task's contract and refuses it with `resource_not_in_task`; the agent then buys the right parts and
-V2 = 0. In the study the contract is built from the task record (an oracle); deriving it from the
-user's request was not tested.
+V2 = 0. In the main study the contract is built from the task record (an oracle). In the follow-up
+(E8), a contract derived from the user's goal text matched it exactly for 24/24 explicit goals, but
+failed for 12/12 vague ones (`docs/RESULTS.md` section 5.1).
 
 **Scene 4, revocation.** After the owner's `revokeMandate` is mined, the next payment is refused
 (`mandate_revoked` at the facilitator) and the account itself reverts the same payment with `Revoked`.
